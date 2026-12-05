@@ -947,3 +947,72 @@ describe("sidebar thread card layout", () => {
     }
   });
 });
+
+describe("sidebar fork groups", () => {
+  it("collapses and expands a parent's forks from its chevron", async () => {
+    const activeProject = project("active");
+    const parent = threadShell(activeProject.id, 0);
+    const fork = (id: string, title: string, parentId: string) =>
+      makeThreadFixture({
+        environmentId: activeProject.environmentId,
+        id: ThreadId.make(id),
+        projectId: activeProject.id,
+        title,
+        lineage: {
+          rootThreadId: parent.id,
+          parentThreadId: ThreadId.make(parentId),
+          relationshipToParent: "fork",
+        },
+      });
+    const threads = [
+      parent,
+      fork("fork-a", "Fork A", "thread-0"),
+      fork("fork-b", "Fork B", "fork-a"),
+      threadShell(activeProject.id, 1),
+    ];
+    const routeThreadRef: ScopedThreadRef = {
+      environmentId: activeProject.environmentId,
+      threadId: threads[3]!.id,
+    };
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: {
+        environmentId: activeProject.environmentId,
+        projectId: activeProject.id,
+      },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef,
+    });
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+      { router: "/local/thread-1" },
+    );
+    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+
+    await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Collapse forks", exact: true }).first(),
+    );
+
+    await expect.element(screen.getByText("Fork A")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Fork B")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("2 forks hidden")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+
+    const expand = screen.getByRole("button", { name: "Expand forks", exact: true });
+    await expect.element(expand).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(expand);
+
+    await expect.element(screen.getByText("Fork A")).toBeInTheDocument();
+    await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,10 @@
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+  type ThreadListRowStatusInput,
+} from "./threadStatus.ts";
 
 /** Visual indentation stops here; deeper forks still list under their own parent. */
 const THREAD_LIST_MAX_FORK_DEPTH = 3;
@@ -14,7 +20,20 @@ export type ThreadListOrdering = "time" | "manual";
 export interface ThreadListRow<T> {
   readonly thread: T;
   readonly depth: number;
+  /** Whether forks of this thread are listed in the same section, so it gets a chevron. */
+  readonly hasForks: boolean;
+  readonly expanded: boolean;
+  /** Every descendant a collapsed parent hides; empty while expanded. */
+  readonly hiddenForks: readonly T[];
 }
+
+export interface ThreadListNestingOptions {
+  readonly ordering?: ThreadListOrdering;
+  /** Scoped thread keys of parents the user collapsed; groups are expanded by default. */
+  readonly collapsedParentKeys?: readonly string[];
+}
+
+const NO_FORKS: readonly never[] = [];
 
 function forkParentKey(thread: NestableThread): string | null {
   const { lineage } = thread;
@@ -29,9 +48,10 @@ function forkParentKey(thread: NestableThread): string | null {
  */
 export function nestThreadListSection<T extends NestableThread>(
   threads: readonly T[],
-  options: { readonly ordering?: ThreadListOrdering } = {},
+  options: ThreadListNestingOptions = {},
 ): ReadonlyArray<ThreadListRow<T>> {
   const manual = options.ordering === "manual";
+  const collapsed = new Set(options.collapsedParentKeys);
   const indexByKey = new Map<string, number>();
   threads.forEach((thread, index) =>
     indexByKey.set(`${thread.environmentId}\u0000${thread.id}`, index),
@@ -71,9 +91,26 @@ export function nestThreadListSection<T extends NestableThread>(
 
   const rows: ThreadListRow<T>[] = [];
   const placedRoots = new Set<number>();
+  const collectDescendants = (index: number, into: T[]) => {
+    for (const child of children[index]!) {
+      into.push(threads[child]!);
+      collectDescendants(child, into);
+    }
+    return into;
+  };
   const emit = (index: number, level: number) => {
-    rows.push({ thread: threads[index]!, depth: Math.min(level, THREAD_LIST_MAX_FORK_DEPTH) });
-    for (const child of children[index]!) emit(child, level + 1);
+    const thread = threads[index]!;
+    const hasForks = children[index]!.length > 0;
+    const expanded =
+      !hasForks || !collapsed.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)));
+    rows.push({
+      thread,
+      depth: Math.min(level, THREAD_LIST_MAX_FORK_DEPTH),
+      hasForks,
+      expanded,
+      hiddenForks: expanded ? NO_FORKS : collectDescendants(index, []),
+    });
+    if (expanded) for (const child of children[index]!) emit(child, level + 1);
   };
   for (let index = 0; index < threads.length; index += 1) {
     const root = rootOf[index]!;
@@ -84,26 +121,61 @@ export function nestThreadListSection<T extends NestableThread>(
   return rows;
 }
 
-/** Reuses the last rows while the section's threads are reference-identical. */
+export type HiddenForksStatus = "approval" | "input" | "working" | "unread";
+
+const HIDDEN_FORKS_STATUS_RANK: ReadonlyArray<HiddenForksStatus> = [
+  "approval",
+  "input",
+  "working",
+  "unread",
+];
+
+/**
+ * The most urgent status among a collapsed parent's hidden forks, so a fork waiting on the user is
+ * never invisible: needs approval or input > working > unread completion.
+ */
+export function resolveHiddenForksStatus(
+  forks: ReadonlyArray<ThreadListRowStatusInput>,
+): HiddenForksStatus | null {
+  let best: number = HIDDEN_FORKS_STATUS_RANK.length;
+  for (const fork of forks) {
+    const status = resolveThreadListRowStatus(fork);
+    const summary: HiddenForksStatus | null =
+      status === "approval" || status === "input"
+        ? status
+        : status === "working" || status === "preparing"
+          ? "working"
+          : status === "ready" && hasUnseenCompletion(fork)
+            ? "unread"
+            : null;
+    if (summary !== null) best = Math.min(best, HIDDEN_FORKS_STATUS_RANK.indexOf(summary));
+  }
+  return HIDDEN_FORKS_STATUS_RANK[best] ?? null;
+}
+
+/** Reuses the last rows while the section's threads, ordering and collapsed parents are unchanged. */
 export function createMemoizedThreadListNester<T extends NestableThread>(): (
   threads: readonly T[],
-  ordering?: ThreadListOrdering,
+  options?: ThreadListNestingOptions,
 ) => ReadonlyArray<ThreadListRow<T>> {
   let lastInput: readonly T[] | null = null;
-  let lastOrdering: ThreadListOrdering = "time";
+  let lastOrdering: ThreadListOrdering | undefined;
+  let lastCollapsed: readonly string[] | undefined;
   let lastOutput: ReadonlyArray<ThreadListRow<T>> = [];
-  return (threads, ordering = "time") => {
+  return (threads, options = {}) => {
     if (
       lastInput !== null &&
-      lastOrdering === ordering &&
+      lastOrdering === options.ordering &&
+      lastCollapsed === options.collapsedParentKeys &&
       lastInput.length === threads.length &&
       lastInput.every((thread, index) => thread === threads[index])
     ) {
       return lastOutput;
     }
     lastInput = threads;
-    lastOrdering = ordering;
-    lastOutput = nestThreadListSection(threads, { ordering });
+    lastOrdering = options.ordering;
+    lastCollapsed = options.collapsedParentKeys;
+    lastOutput = nestThreadListSection(threads, options);
     return lastOutput;
   };
 }

@@ -29,6 +29,7 @@ export interface PersistedUiState {
   sidebarProjectScopeKey?: string | null;
   sidebarProjectScopeKeys?: string[];
   pullRequestMergeMethod?: string;
+  collapsedForkParentKeys?: string[];
 }
 
 export interface UiProjectState {
@@ -39,6 +40,8 @@ export interface UiProjectState {
 
 export interface UiThreadState {
   threadLastVisitedAtById: Record<string, string>;
+  /** Scoped keys of parent threads whose forks the user collapsed; groups default to expanded. */
+  collapsedForkParentKeys: string[];
 }
 
 export interface UiEndpointState {
@@ -57,6 +60,7 @@ const initialState: UiState = {
   projectOrder: [],
   sidebarProjectScopeKeys: [],
   threadLastVisitedAtById: {},
+  collapsedForkParentKeys: [],
   defaultAdvertisedEndpointKey: null,
   pullRequestMergeMethod: "merge",
 };
@@ -140,6 +144,7 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
     projectExpandedById,
     projectOrder,
     threadLastVisitedAtById: sanitizeTimestampRecord(parsed.threadLastVisitedAtById),
+    collapsedForkParentKeys: sanitizeStringArray(parsed.collapsedForkParentKeys),
     defaultAdvertisedEndpointKey: sanitizeOptionalKey(parsed.defaultAdvertisedEndpointKey),
     sidebarProjectScopeKeys: sanitizeStringArray(
       parsed.sidebarProjectScopeKeys ?? [parsed.sidebarProjectScopeKey],
@@ -183,6 +188,7 @@ export function persistState(state: UiState): void {
         projectExpandedById: state.projectExpandedById,
         projectOrder: state.projectOrder,
         threadLastVisitedAtById: state.threadLastVisitedAtById,
+        collapsedForkParentKeys: state.collapsedForkParentKeys,
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
         sidebarProjectScopeKeys: state.sidebarProjectScopeKeys,
         // Older clients read only this field.
@@ -316,6 +322,20 @@ function setProjectExpanded(
   };
 }
 
+function setForkGroupCollapsed(
+  state: UiState,
+  parentThreadKey: string,
+  collapsed: boolean,
+): UiState {
+  if (state.collapsedForkParentKeys.includes(parentThreadKey) === collapsed) return state;
+  return {
+    ...state,
+    collapsedForkParentKeys: collapsed
+      ? [...state.collapsedForkParentKeys, parentThreadKey]
+      : state.collapsedForkParentKeys.filter((key) => key !== parentThreadKey),
+  };
+}
+
 export function reorderProjects(
   state: UiState,
   currentProjectOrder: readonly string[],
@@ -367,6 +387,7 @@ interface UiStateStore extends UiState {
   setSidebarProjectScopeKeys: (projectKeys: readonly string[]) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
+  setForkGroupCollapsed: (parentThreadKey: string, collapsed: boolean) => void;
   reorderProjects: (
     currentProjectOrder: readonly string[],
     draggedProjectIds: readonly string[],
@@ -387,6 +408,8 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
   setProjectExpanded: (projectIds, expanded) =>
     set((state) => setProjectExpanded(state, projectIds, expanded)),
+  setForkGroupCollapsed: (parentThreadKey, collapsed) =>
+    set((state) => setForkGroupCollapsed(state, parentThreadKey, collapsed)),
   reorderProjects: (currentProjectOrder, draggedProjectIds, targetProjectIds) =>
     set((state) =>
       reorderProjects(state, currentProjectOrder, draggedProjectIds, targetProjectIds),

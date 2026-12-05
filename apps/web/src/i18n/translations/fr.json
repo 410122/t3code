@@ -22845,5 +22845,17 @@
       }
     ]
   ],
-  "4ffc7bec32e0b867": ["Éléments de navigation : ", ["enabled"], " sur ", ["total"], " activés"]
+  "4ffc7bec32e0b867": ["Éléments de navigation : ", ["enabled"], " sur ", ["total"], " activés"],
+  "09a9781f13a37267": "Replier les forks",
+  "b751f8b75eb1403e": "Déplier les forks",
+  "ceef6e97132dfabd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fork masqué"],
+        "other": [["count"], " forks masqués"]
+      }
+    ]
+  ]
 }
