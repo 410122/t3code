@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   createMemoizedThreadListNester,
   nestThreadListSection,
+  threadListGroupsRowCount,
   type NestableThread,
 } from "./threadNesting.ts";
 
@@ -102,6 +103,24 @@ describe("nestThreadListSection", () => {
   });
 });
 
+describe("nestThreadListSection on search results", () => {
+  it("keeps a matching fork nested when its parent also matches", () => {
+    expect(
+      rowsOf([
+        thread("fork-match", { forkOf: "parent-match" }),
+        thread("other-match"),
+        thread("parent-match"),
+      ]),
+    ).toEqual(["parent-match@0", "fork-match@1", "other-match@0"]);
+  });
+
+  it("lists a matching fork flat when its parent does not match", () => {
+    expect(
+      rowsOf([thread("other-match"), thread("fork-match", { forkOf: "parent-not-matched" })]),
+    ).toEqual(["other-match@0", "fork-match@0"]);
+  });
+});
+
 describe("createMemoizedThreadListNester", () => {
   it("returns the same rows while the section's threads are unchanged", () => {
     const nest = createMemoizedThreadListNester();
@@ -110,5 +129,27 @@ describe("createMemoizedThreadListNester", () => {
     const first = nest([parent, fork]);
     expect(nest([parent, fork])).toBe(first);
     expect(nest([parent, { ...fork }])).not.toBe(first);
+  });
+});
+
+describe("threadListGroupsRowCount", () => {
+  const page = (threads: readonly NestableThread[], groupLimit: number) => {
+    const rows = nestThreadListSection(threads);
+    return rows
+      .slice(0, threadListGroupsRowCount(rows, groupLimit))
+      .map((row) => String(row.thread.id));
+  };
+
+  it("ends a page after whole groups, so a parent keeps its forks", () => {
+    const threads = [
+      thread("a"),
+      thread("parent"),
+      thread("fork", { forkOf: "parent" }),
+      thread("fork-of-fork", { forkOf: "fork" }),
+      thread("b"),
+    ];
+    expect(page(threads, 2)).toEqual(["a", "parent", "fork", "fork-of-fork"]);
+    expect(page(threads, 3)).toEqual(["a", "parent", "fork", "fork-of-fork", "b"]);
+    expect(page(threads, 10)).toHaveLength(5);
   });
 });

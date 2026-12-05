@@ -2188,6 +2188,7 @@ const scrollHighlightedResultIntoView = (node: HTMLLIElement | null) => {
 export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props: {
   isSettled: boolean;
   thread: SidebarThreadSummary;
+  forkDepth?: number | undefined;
   project: EnvironmentProject | null;
   projectIconFallbacks?: ReadonlyArray<EnvironmentProject> | undefined;
   projectDisplayName: string | null;
@@ -2288,7 +2289,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     <li
       ref={props.scrollIntoView ? scrollHighlightedResultIntoView : undefined}
       role="presentation"
-      className="list-none"
+      className={cn("list-none", FORK_INDENT_CLASS_NAMES[props.forkDepth ?? 0])}
       {...fileDropHandlers}
     >
       <ThreadHoverCardTrigger

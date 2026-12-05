@@ -49,6 +49,7 @@ import {
 import {
   createMemoizedThreadListNester,
   nestThreadListSection,
+  threadListGroupsRowCount,
   type ThreadListRow,
 } from "@t3tools/client-runtime/state/thread-nesting";
 import { activeThreadSortKey, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
@@ -450,6 +451,7 @@ function createSectionNesters() {
     working: createMemoizedThreadListNester<EnvironmentThreadShell>(),
     snoozed: createMemoizedThreadListNester<EnvironmentThreadShell>(),
     settled: createMemoizedThreadListNester<EnvironmentThreadShell>(),
+    listedSettled: createMemoizedThreadListNester<EnvironmentThreadShell>(),
   };
 }
 
@@ -569,6 +571,11 @@ function useSidebarThreads(input: {
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
+  // The Settled page counts groups, so a page boundary never splits a parent from its forks.
+  const listedSettledRows = sectionNesters.listedSettled(
+    settledThreads.filter(olderSettledShelf.isListed),
+  );
+  const listedSettledGroupCount = listedSettledRows.filter((row) => row.depth === 0).length;
   const shelves = deriveThreadListShelves({
     workingThreads,
     snoozedThreads,
@@ -578,11 +585,11 @@ function useSidebarThreads(input: {
     settledShelfExpanded,
     workingRouteThreadKey: routeRowThreadKey,
     parkedRouteThreadKey: shelfRouteThreadKey,
-    settledLimit: settledVisibleCount,
+    settledLimit: threadListGroupsRowCount(listedSettledRows, settledVisibleCount),
     isListedSettled: olderSettledShelf.isListed,
     unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
-  useOlderSettledShelfGrowth(olderSettledShelf, shelves.listedSettledThreads);
+  useOlderSettledShelfGrowth(olderSettledShelf, listedSettledGroupCount);
   const {
     settledCount,
     hiddenSettledCount,
@@ -1562,7 +1569,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // Keep the unvirtualized sidebar search list bounded when a query matches a large project name.
       titleLimit: 50,
     });
-  const threadSearchResults = [...threadTitleResults, ...threadContentResults];
+  // A matching fork nests under its parent only when the parent matches too.
+  const [nestSearchResults] = useState(createMemoizedThreadListNester<EnvironmentThreadShell>);
+  const threadSearchRows = nestSearchResults([...threadTitleResults, ...threadContentResults]);
+  const threadSearchResults = threadsOfRows(threadSearchRows);
   // Only rows listed for their messages show one, and open find on it.
   const threadSearchMatchByKey = new Map(
     threadContentResults.flatMap((thread) => {
@@ -3601,7 +3611,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   aria-label={gt`Thread search results`}
                   className="flex flex-col gap-px"
                 >
-                  {threadSearchResults.map((thread, index) => {
+                  {threadSearchRows.map(({ thread, depth }, index) => {
                     const threadKey = scopedThreadKey(
                       scopeThreadRef(thread.environmentId, thread.id),
                     );
@@ -3611,6 +3621,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         isSettled={settledThreadKeys.has(threadKey)}
                         key={threadKey}
                         thread={thread}
+                        forkDepth={depth}
                         project={
                           projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
                         }
