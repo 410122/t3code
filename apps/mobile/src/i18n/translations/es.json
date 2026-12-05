@@ -13538,5 +13538,17 @@
         "other": ["Intentó revisar los servidores MCP ", ["count"], " veces"]
       }
     ]
+  ],
+  "09a9781f13a37267": "Contraer bifurcaciones",
+  "b751f8b75eb1403e": "Expandir bifurcaciones",
+  "ceef6e97132dfabd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bifurcación oculta"],
+        "other": [["count"], " bifurcaciones ocultas"]
+      }
+    ]
   ]
 }

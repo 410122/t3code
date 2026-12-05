@@ -433,7 +433,11 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
+    collapsedForkParentKeys,
+    setForkGroupCollapsed,
   } = useThreadListV2ShelfPreferences();
+  const toggleForks = (thread: EnvironmentThreadShell, collapse: boolean) =>
+    setForkGroupCollapsed(scopedThreadKey(thread.environmentId, thread.id), collapse);
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
@@ -483,6 +487,7 @@ export function HomeScreen(props: HomeScreenProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+    collapsedForkParentKeys,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -625,6 +630,11 @@ export function HomeScreen(props: HomeScreenProps) {
         snoozed={item.item.snoozed}
         pinned={item.item.pinned}
         wokeAt={item.item.wokeAt}
+        forkDepth={item.item.forkDepth}
+        forksExpanded={item.item.forksExpanded}
+        hiddenForkCount={item.item.hiddenForkCount}
+        hiddenForksStatus={item.item.hiddenForksStatus}
+        onToggleForks={toggleForks}
         snoozePresetMinute={item.snoozePresetMinute}
         resolvedSnoozePresets={
           item.snoozePresetMinute === undefined

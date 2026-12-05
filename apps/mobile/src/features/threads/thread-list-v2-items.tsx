@@ -30,6 +30,7 @@ import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
+import type { HiddenForksStatus } from "@t3tools/client-runtime/state/thread-nesting";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { StackActions, useNavigation } from "@react-navigation/native";
@@ -312,6 +313,69 @@ export function ThreadRowStatus(props: {
         )}
       </Text>
     </View>
+  );
+}
+
+/** Matches the web sidebar's per-generation fork indent. */
+const FORK_INDENT_PER_DEPTH = 16;
+
+function hiddenForksStatusLabel(status: HiddenForksStatus | null): StatusLabel | undefined {
+  if (status === null) return undefined;
+  return status === "unread"
+    ? threadRowStatusLabel("ready", { goalActive: false, unread: true })
+    : threadRowStatusLabel(status, { goalActive: false, unread: false });
+}
+
+/** A parent's chevron; while collapsed it also shows how many forks hide and the most urgent one. */
+function ThreadForkToggle(props: {
+  readonly expanded: boolean;
+  readonly hiddenForkCount: number;
+  readonly hiddenForksStatus: HiddenForksStatus | null;
+  readonly selected: boolean;
+  readonly tintClassName: string;
+  readonly textClassName: string;
+  readonly onToggle: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const status = props.expanded ? undefined : hiddenForksStatusLabel(props.hiddenForksStatus);
+  return (
+    <Pressable
+      accessibilityLabel={props.expanded ? gt`Collapse forks` : gt`Expand forks`}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: props.expanded }}
+      className="-my-2 -ml-1.5 flex-row items-center gap-0.5 py-2 pl-1.5 pr-1"
+      hitSlop={6}
+      onPress={props.onToggle}
+      onLongPress={() => undefined}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      <SymbolView
+        name="chevron.right"
+        size={12}
+        tintColorClassName={props.tintClassName}
+        type="monochrome"
+        weight="semibold"
+        style={{ transform: [{ rotate: props.expanded ? "90deg" : "0deg" }] }}
+      />
+      {props.expanded ? null : (
+        <Text className={cn("text-xs tabular-nums", props.textClassName)}>
+          +{props.hiddenForkCount}
+        </Text>
+      )}
+      {status === undefined ? null : (
+        <SymbolView
+          name={status.icon}
+          size={12}
+          tintColorClassName={
+            props.selected ? selectedThreadRowColors.iconTintClassName : status.iconTintClassName
+          }
+          type="monochrome"
+          weight="semibold"
+          accessibilityLabel={status.label === null ? undefined : m(status.label)}
+        />
+      )}
+    </Pressable>
   );
 }
 
@@ -935,6 +999,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
   /** A sample row in the layout editor: no swipe actions, context menu, or live lookups. */
   readonly preview?: boolean;
+  readonly forkDepth?: number;
+  /** Set only on a parent whose forks list in the same section; drives the chevron. */
+  readonly forksExpanded?: boolean | null;
+  readonly hiddenForkCount?: number;
+  readonly hiddenForksStatus?: HiddenForksStatus | null;
+  readonly onToggleForks?: (thread: EnvironmentThreadShell, collapse: boolean) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const metrics = useThreadRowMetrics();
@@ -959,7 +1029,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     onUnpinThread,
     onSetThreadAutoSettle,
     onMoveThread,
+    onToggleForks,
   } = props;
+  const forksExpanded = props.forksExpanded ?? null;
+  const hiddenForkCount = props.hiddenForkCount ?? 0;
+  const canToggleForks = forksExpanded !== null && onToggleForks !== undefined;
+  const handleToggleForks = useCallback(() => {
+    if (forksExpanded !== null) onToggleForks?.(thread, forksExpanded);
+  }, [forksExpanded, onToggleForks, thread]);
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
   const dormant = useSwipeRowDormant(props.activationKey);
@@ -1057,10 +1134,26 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     },
     m,
   );
-  const rowAccessibilityLabel =
-    hostPressure === null
-      ? baseAccessibilityLabel
-      : `${baseAccessibilityLabel}, ${hostPressure.title}`;
+  const hiddenForksLabel =
+    forksExpanded === false
+      ? gt`${plural(
+          { count: hiddenForkCount },
+          {
+            one: part`${{ count: hiddenForkCount }} fork hidden`,
+            other: part`${{ count: hiddenForkCount }} forks hidden`,
+          },
+        )}`
+      : null;
+  const rowAccessibilityLabel = [baseAccessibilityLabel, hiddenForksLabel, hostPressure?.title]
+    .filter((part) => part != null)
+    .join(", ");
+  const forkAccessibilityActions = useMemo(
+    () =>
+      canToggleForks
+        ? [{ name: "toggleForks", label: forksExpanded ? gt`Collapse forks` : gt`Expand forks` }]
+        : [],
+    [canToggleForks, forksExpanded, gt],
+  );
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
@@ -1084,8 +1177,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }]
         : []),
       ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
+      ...forkAccessibilityActions,
     ],
-    [gt, hostPressure, issueBadgeLabel, pendingSync, prBadgeLabel, props.preview, showsWoke],
+    [
+      gt,
+      hostPressure,
+      issueBadgeLabel,
+      pendingSync,
+      prBadgeLabel,
+      props.preview,
+      showsWoke,
+      forkAccessibilityActions,
+    ],
   );
 
   const handleDelete = useCallback(() => onDeleteThread(thread), [onDeleteThread, thread]);
@@ -1742,9 +1845,40 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? [{ name: "openIssues", label: issueBadgeLabel }]
         : []),
       ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
+      ...forkAccessibilityActions,
     ],
-    [hostPressure, issueBadgeLabel, props.preview, showsSlimIssues],
+    [hostPressure, issueBadgeLabel, props.preview, showsSlimIssues, forkAccessibilityActions],
   );
+  const forkToggle = canToggleForks ? (
+    <ThreadForkToggle
+      expanded={forksExpanded}
+      hiddenForkCount={hiddenForkCount}
+      hiddenForksStatus={props.hiddenForksStatus ?? null}
+      selected={selected}
+      tintClassName={
+        selected
+          ? selectedThreadRowColors.mutedIconTintClassName
+          : rowAppearance.mutedIconTintClassName
+      }
+      textClassName={
+        selected
+          ? selectedThreadRowColors.mutedForegroundClassName
+          : rowAppearance.tertiaryForegroundClassName
+      }
+      onToggle={handleToggleForks}
+    />
+  ) : null;
+  const cardWithForkToggle =
+    forkToggle === null ? (
+      fadedCardContent
+    ) : (
+      <View className="flex-row items-start gap-1.5">
+        <View style={{ minHeight: metrics.titleLineHeight }} className="justify-center">
+          {forkToggle}
+        </View>
+        <View className="min-w-0 flex-1">{fadedCardContent}</View>
+      </View>
+    );
 
   const rowContent = (close: () => void) =>
     variant === "card" ? (
@@ -1762,6 +1896,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           if (event.nativeEvent.actionName === "openPullRequests") handleOpenPullRequests();
           if (event.nativeEvent.actionName === "openIssues") handleOpenIssues();
           if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
+          if (event.nativeEvent.actionName === "toggleForks") handleToggleForks();
           if (event.nativeEvent.actionName === "hostPressure" && hostPressure) {
             showThreadHostPressureNote(hostPressure);
           }
@@ -1773,10 +1908,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         style={rowAppearance.cardStyle}
       >
         {sidebarPane ? (
-          fadedCardContent
+          cardWithForkToggle
         ) : (
           <View>
-            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{fadedCardContent}</View>
+            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{cardWithForkToggle}</View>
             {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
               <View className="ml-5 h-px bg-border-subtle" />
             ) : null}
@@ -1795,6 +1930,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityActions={slimAccessibilityActions}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === "openIssues") handleOpenIssues();
+          if (event.nativeEvent.actionName === "toggleForks") handleToggleForks();
           if (event.nativeEvent.actionName === "hostPressure" && hostPressure) {
             showThreadHostPressureNote(hostPressure);
           }
@@ -1813,6 +1949,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             sidebarPane && "px-3",
           )}
         >
+          {forkToggle}
           {props.project ? (
             <View className={selected && snoozedRow ? undefined : "opacity-40"}>
               <ProjectFavicon
@@ -1925,11 +2062,17 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </RowPressable>
     );
 
+  const forkIndent =
+    props.forkDepth === undefined || props.forkDepth === 0
+      ? undefined
+      : { marginLeft: props.forkDepth * FORK_INDENT_PER_DEPTH };
   if (props.preview || !canSwipe)
-    return <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>;
+    return (
+      <View style={[rowAppearance.swipeContainerStyle, forkIndent]}>{rowContent(() => {})}</View>
+    );
 
   return (
-    <View collapsable={false}>
+    <View collapsable={false} style={forkIndent}>
       {customSnoozeOpen && (
         <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
       )}

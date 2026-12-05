@@ -29,6 +29,14 @@ import {
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
+  nestThreadListSection,
+  resolveHiddenForksStatus,
+  threadListGroupsRowCount,
+  type HiddenForksStatus,
+  type ThreadListNestingOptions,
+  type ThreadListRow,
+} from "@t3tools/client-runtime/state/thread-nesting";
+import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
   resolveThreadListStatus,
@@ -338,6 +346,8 @@ export function getThreadListV2OrderedSection(input: {
   readonly settlementEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
+  /** Leave out forks listed under a parent: moves reorder whole groups by the parent's key. */
+  readonly groupsOnly?: boolean;
 }): EnvironmentThreadShell[] {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
   const visible = filterVisibleThreadListThreads(input.threads, {
@@ -356,10 +366,15 @@ export function getThreadListV2OrderedSection(input: {
       input.section
     );
   });
-  const ordered =
+  const sorted =
     input.section === "pinned"
       ? sortPinnedThreadsByOrderKey(threads)
       : sortActiveThreadsByOrderKey(threads);
+  const ordered = input.groupsOnly
+    ? nestThreadListSection(sorted, { ordering: "manual" }).flatMap((row) =>
+        row.depth === 0 ? [row.thread] : [],
+      )
+    : sorted;
   const pending =
     input.pendingOrder?.section === input.section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
@@ -374,6 +389,12 @@ export interface ThreadListV2Item {
   readonly pinned: boolean;
   readonly wokeAt: string | null;
   readonly isLast: boolean;
+  /** Fork generations below a parent listed in the same section, capped by the nesting module. */
+  readonly forkDepth: number;
+  /** Set only on a parent whose forks list in the same section; drives the chevron. */
+  readonly forksExpanded: boolean | null;
+  readonly hiddenForkCount: number;
+  readonly hiddenForksStatus: HiddenForksStatus | null;
 }
 
 export interface ThreadListV2Layout {
@@ -474,6 +495,10 @@ export function threadListV2ListItemsAreEqual(
         previous.item.snoozed === item.item.snoozed &&
         previous.item.pinned === item.item.pinned &&
         previous.item.wokeAt === item.item.wokeAt &&
+        previous.item.forkDepth === item.item.forkDepth &&
+        previous.item.forksExpanded === item.item.forksExpanded &&
+        previous.item.hiddenForkCount === item.item.hiddenForkCount &&
+        previous.item.hiddenForksStatus === item.item.hiddenForksStatus &&
         previous.snoozeWakeLabelText === item.snoozeWakeLabelText &&
         previous.timeLabel === item.timeLabel &&
         previous.snoozePresetMinute === item.snoozePresetMinute &&
@@ -650,6 +675,24 @@ export function buildThreadListV2ListItems(input: {
 
 const sortSettledThreadsReusingLast = createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
 
+type ThreadRow = ThreadListRow<EnvironmentThreadShell>;
+
+const FLAT_ROW = { depth: 0, hasForks: false, expanded: true, hiddenForks: [] } as const;
+
+function forkFields(row: Omit<ThreadRow, "thread">) {
+  return {
+    forkDepth: row.depth,
+    forksExpanded: row.hasForks ? row.expanded : null,
+    hiddenForkCount: row.hiddenForks.length,
+    hiddenForksStatus:
+      row.hiddenForks.length === 0 ? null : resolveHiddenForksStatus(row.hiddenForks),
+  };
+}
+
+// The whole section in list order, forks a collapsed parent hides included.
+const sectionThreadsOfRows = (rows: readonly ThreadRow[]) =>
+  rows.flatMap((row) => [row.thread, ...row.hiddenForks]);
+
 export function buildThreadListV2Items(input: {
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -674,6 +717,8 @@ export function buildThreadListV2Items(input: {
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
+  /** Scoped keys of parents whose forks the user collapsed on this device. */
+  readonly collapsedForkParentKeys?: readonly string[];
   readonly queuedThreadKeys?: ReadonlySet<string>;
   /** Whether the shelf may list a settled row yet; older settled rows load in pages. */
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
@@ -690,6 +735,7 @@ export function buildThreadListV2Items(input: {
             ...input,
             section: input.pendingOrder.section,
             pendingOrder: null,
+            groupsOnly: true,
           }),
         );
   const scopedProjectKeys = input.projectRefs
@@ -743,15 +789,17 @@ export function buildThreadListV2Items(input: {
     const slim = new Set([...partition.snoozedThreads, ...partition.settledThreads]);
     const snoozedThreads = new Set(partition.snoozedThreads);
     const pinnedThreads = new Set(partition.pinnedThreads);
-    const results = [...titleMatches, ...contentMatches];
+    // A matching fork nests under its parent only when the parent matches too.
+    const results = nestThreadListSection([...titleMatches, ...contentMatches]);
     return {
-      items: results.map((thread, index) => ({
+      items: results.map(({ thread, depth }, index) => ({
         thread,
         variant: slim.has(thread) ? "slim" : "card",
         snoozed: snoozedThreads.has(thread),
         pinned: pinnedThreads.has(thread),
         wokeAt: slim.has(thread) ? null : resolveThreadListV2WokeAt(thread, { now }),
         isLast: index === results.length - 1,
+        ...forkFields({ ...FLAT_ROW, depth }),
       })),
       hiddenSettledCount: 0,
       listedSettledThreads: [],
@@ -766,79 +814,92 @@ export function buildThreadListV2Items(input: {
     };
   }
 
-  const orderedPinned = applyPendingThreadOrder(partition.pinnedThreads, "pinned", pending);
-  const orderedActive = workingShelfEnabled
-    ? partition.activeThreads
-    : applyPendingThreadOrder(partition.activeThreads, "active", pending);
   const selectedThreadKey = input.selectedThreadKey ?? null;
+  const nesting: ThreadListNestingOptions = {
+    ...(input.collapsedForkParentKeys === undefined
+      ? {}
+      : { collapsedParentKeys: input.collapsedForkParentKeys }),
+    revealThreadKey: selectedThreadKey,
+  };
+  const manualNesting = { ...nesting, ordering: "manual" as const };
+  const pinnedRows = nestThreadListSection(
+    applyPendingThreadOrder(partition.pinnedThreads, "pinned", pending),
+    manualNesting,
+  );
+  const activeRows = workingShelfEnabled
+    ? nestThreadListSection(partition.activeThreads, nesting)
+    : nestThreadListSection(
+        applyPendingThreadOrder(partition.activeThreads, "active", pending),
+        manualNesting,
+      );
+  const workingRows = nestThreadListSection(partition.workingThreads, nesting);
+  const snoozedRows = nestThreadListSection(partition.snoozedThreads, nesting);
+  const settledRows = nestThreadListSection(partition.settledThreads, nesting);
+  const workingThreads = sectionThreadsOfRows(workingRows);
+  const snoozedThreads = sectionThreadsOfRows(snoozedRows);
+  const settledThreads = sectionThreadsOfRows(settledRows);
+  // The settled page counts groups, so a page boundary never splits a parent from its forks.
+  const listedSettledRows = nestThreadListSection(
+    input.isListedSettled ? settledThreads.filter(input.isListedSettled) : settledThreads,
+  );
   const shelves = deriveThreadListShelves({
-    workingThreads: partition.workingThreads,
-    snoozedThreads: partition.snoozedThreads,
-    settledThreads: partition.settledThreads,
+    workingThreads,
+    snoozedThreads,
+    settledThreads,
     workingShelfExpanded: input.workingShelfExpanded === true,
     snoozedShelfExpanded: input.snoozedShelfExpanded === true,
     settledShelfExpanded: input.settledShelfExpanded !== false,
     workingRouteThreadKey: selectedThreadKey,
     parkedRouteThreadKey: selectedThreadKey,
-    settledLimit: input.settledLimit ?? Number.POSITIVE_INFINITY,
+    settledLimit: threadListGroupsRowCount(
+      listedSettledRows,
+      input.settledLimit ?? Number.POSITIVE_INFINITY,
+    ),
     isListedSettled: input.isListedSettled,
     unloadedSettledCount: input.unloadedSettledCount,
   });
 
+  // A collapsed shelf or a settled page can leave a fork without its parent; that fork lists flat.
+  const visibleRows = (
+    rendered: readonly EnvironmentThreadShell[],
+    section: readonly EnvironmentThreadShell[],
+    sectionRows: readonly ThreadRow[],
+  ) => (rendered === section ? sectionRows : nestThreadListSection(rendered, nesting));
   const items: ThreadListV2Item[] = [];
-  for (const thread of orderedPinned) {
-    items.push({
-      thread,
-      variant: "card",
-      snoozed: false,
-      pinned: true,
-      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
-      isLast: false,
-    });
-  }
-  for (const thread of orderedActive) {
-    items.push({
-      thread,
-      variant: "card",
-      snoozed: false,
-      pinned: false,
-      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
-      isLast: false,
-    });
-  }
+  const pushRows = (
+    rows: readonly ThreadRow[],
+    shelf: Pick<ThreadListV2Item, "variant" | "snoozed" | "pinned">,
+  ) => {
+    for (const { thread, ...row } of rows) {
+      items.push({
+        thread,
+        ...shelf,
+        wokeAt: shelf.variant === "card" ? resolveThreadListV2WokeAt(thread, { now }) : null,
+        isLast: false,
+        ...forkFields(row),
+      });
+    }
+  };
+  pushRows(pinnedRows, { variant: "card", snoozed: false, pinned: true });
+  pushRows(activeRows, { variant: "card", snoozed: false, pinned: false });
   const workingShelfHeaderIndex = shelves.workingCount > 0 ? items.length : null;
-  for (const thread of shelves.visibleWorkingThreads) {
-    items.push({
-      thread,
-      variant: "card",
-      snoozed: false,
-      pinned: false,
-      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
-      isLast: false,
-    });
-  }
+  pushRows(visibleRows(shelves.visibleWorkingThreads, workingThreads, workingRows), {
+    variant: "card",
+    snoozed: false,
+    pinned: false,
+  });
   const snoozedShelfHeaderIndex = shelves.snoozedCount > 0 ? items.length : null;
-  for (const thread of shelves.visibleSnoozedThreads) {
-    items.push({
-      thread,
-      variant: "slim",
-      snoozed: true,
-      pinned: false,
-      wokeAt: null,
-      isLast: false,
-    });
-  }
+  pushRows(visibleRows(shelves.visibleSnoozedThreads, snoozedThreads, snoozedRows), {
+    variant: "slim",
+    snoozed: true,
+    pinned: false,
+  });
   const settledShelfHeaderIndex = shelves.settledCount > 0 ? items.length : null;
-  for (const thread of shelves.renderedSettledThreads) {
-    items.push({
-      thread,
-      variant: "slim",
-      snoozed: false,
-      pinned: false,
-      wokeAt: null,
-      isLast: false,
-    });
-  }
+  pushRows(visibleRows(shelves.renderedSettledThreads, settledThreads, settledRows), {
+    variant: "slim",
+    snoozed: false,
+    pinned: false,
+  });
   const last = items.at(-1);
   if (last) {
     items[items.length - 1] = { ...last, isLast: true };

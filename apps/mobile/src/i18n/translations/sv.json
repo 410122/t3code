@@ -13396,5 +13396,17 @@
         "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
       }
     ]
+  ],
+  "09a9781f13a37267": "Fäll ihop forkar",
+  "b751f8b75eb1403e": "Fäll ut forkar",
+  "ceef6e97132dfabd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fork dold"],
+        "other": [["count"], " forkar dolda"]
+      }
+    ]
   ]
 }

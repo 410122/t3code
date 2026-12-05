@@ -927,9 +927,12 @@ it("excludes subagents from navigation, search and ordering while retaining user
   const threads = [root, child, fork];
   expect(
     buildThreadListV2Items({ threads, environmentId: null, searchQuery: "", now: NOW }).items.map(
-      (item) => item.thread.id,
+      (item) => [item.thread.id, item.forkDepth],
     ),
-  ).toEqual([fork.id, root.id]);
+  ).toEqual([
+    [root.id, 0],
+    [fork.id, 1],
+  ]);
   expect(
     buildThreadListV2Items({ threads, environmentId: null, searchQuery: "Child", now: NOW }).items,
   ).toEqual([]);
@@ -938,6 +941,69 @@ it("excludes subagents from navigation, search and ordering while retaining user
       (thread) => thread.id,
     ),
   ).toEqual([fork.id, root.id]);
+});
+
+describe("fork nesting", () => {
+  const parent = makeThread({ id: ThreadId.make("parent"), title: "Parent" });
+  const forkOf = (id: string, parentId: ThreadId, input: Partial<EnvironmentThreadShell> = {}) =>
+    makeThread({
+      id: ThreadId.make(id),
+      title: id,
+      lineage: { parentThreadId: parentId, rootThreadId: parent.id, relationshipToParent: "fork" },
+      ...input,
+    });
+  const waiting = forkOf("waiting", parent.id, { hasPendingApprovals: true });
+  const nested = forkOf("nested", waiting.id);
+  const threads = [nested, waiting, parent];
+  const rows = (layout: ReturnType<typeof buildThreadListV2Items>) =>
+    layout.items.map((item) => [
+      item.thread.id,
+      item.forkDepth,
+      item.forksExpanded,
+      item.hiddenForkCount,
+      item.hiddenForksStatus,
+    ]);
+
+  it("lists each fork under its parent, one level per generation", () => {
+    expect(
+      rows(buildThreadListV2Items({ threads, environmentId: null, searchQuery: "", now: NOW })),
+    ).toEqual([
+      ["parent", 0, true, 0, null],
+      ["waiting", 1, true, 0, null],
+      ["nested", 2, null, 0, null],
+    ]);
+  });
+
+  it("hides a collapsed parent's forks behind a count and their most urgent status", () => {
+    const layout = buildThreadListV2Items({
+      threads,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      collapsedForkParentKeys: [`${environmentId}:parent`],
+    });
+    expect(rows(layout)).toEqual([["parent", 0, false, 2, "approval"]]);
+  });
+
+  it("reveals the selected thread inside collapsed groups", () => {
+    const layout = buildThreadListV2Items({
+      threads,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      collapsedForkParentKeys: [`${environmentId}:parent`, `${environmentId}:waiting`],
+      selectedThreadKey: `${environmentId}:nested`,
+    });
+    expect(layout.items.map((item) => item.thread.id)).toEqual(["parent", "waiting", "nested"]);
+  });
+
+  it("reorders whole groups: forks listed under a parent take no slot of their own", () => {
+    expect(
+      getThreadListV2OrderedSection({ threads, section: "active", now: NOW, groupsOnly: true }).map(
+        (thread) => thread.id,
+      ),
+    ).toEqual(["parent"]);
+  });
 });
 
 const BASE_MS = Date.parse(NOW);
