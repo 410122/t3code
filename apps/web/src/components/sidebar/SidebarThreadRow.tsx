@@ -44,6 +44,7 @@ import {
   ArrowRightLeftIcon,
   BotIcon,
   CheckIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -103,6 +104,7 @@ import {
   resolveThreadListRowStatus,
   shouldRecedeThreadListRow,
 } from "@t3tools/client-runtime/state/thread-status";
+import { resolveHiddenForksStatus } from "@t3tools/client-runtime/state/thread-nesting";
 import {
   animateSidebarLayoutChanges,
   resolveSidebarRowAccessibility,
@@ -663,7 +665,98 @@ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: 
   return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
 }
 
+const NO_HIDDEN_FORKS: readonly SidebarThreadSummary[] = [];
 const FORK_INDENT_CLASS_NAMES = ["", "ms-4", "ms-8", "ms-12"] as const;
+
+function SidebarForkToggle(props: {
+  expanded: boolean;
+  hiddenForks: readonly SidebarThreadSummary[];
+  onToggle: (event: ReactMouseEvent) => void;
+}) {
+  const gt = useGT();
+  const { hiddenForks } = props;
+  const hiddenStatus = useUiStateStore((state) =>
+    hiddenForks.length === 0
+      ? null
+      : resolveHiddenForksStatus(
+          hiddenForks.map((fork) => ({
+            ...fork,
+            lastVisitedAt: resolveThreadLastVisitedAt(
+              fork.lastVisitedAt,
+              state.threadLastVisitedAtById[
+                scopedThreadKey(scopeThreadRef(fork.environmentId, fork.id))
+              ],
+            ),
+          })),
+        ),
+  );
+  const count = hiddenForks.length;
+  const status =
+    hiddenStatus === "approval"
+      ? {
+          label: gt({ context: "thread status: needs approval" })`Approval`,
+          icon: "approval" as const,
+          className: "text-warning-foreground",
+        }
+      : hiddenStatus === "input"
+        ? {
+            label: gt({ context: "thread status: needs user input" })`Input`,
+            icon: "input" as const,
+            className: "text-indigo-600 dark:text-indigo-300",
+          }
+        : hiddenStatus === "working"
+          ? {
+              label: gt({ context: "thread status" })`Working`,
+              icon: "working" as const,
+              className: "text-info-foreground",
+            }
+          : hiddenStatus === "unread"
+            ? {
+                label: gt({ context: "thread status" })`Done`,
+                icon: "done" as const,
+                className: "text-success-foreground",
+              }
+            : null;
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={props.expanded}
+        aria-label={props.expanded ? gt`Collapse forks` : gt`Expand forks`}
+        data-testid="sidebar-fork-toggle"
+        onClick={props.onToggle}
+        className="-ms-1 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground/65 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={cn("size-3.5 transition-transform", props.expanded && "rotate-90")}
+        />
+      </button>
+      {props.expanded ? null : (
+        <span
+          data-testid="sidebar-fork-hidden-count"
+          className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground text-xs tabular-nums"
+        >
+          <span aria-hidden>+{count}</span>
+          <span className="sr-only">
+            {gt`${plural(
+              { count },
+              {
+                one: part`${{ count }} fork hidden`,
+                other: part`${{ count }} forks hidden`,
+              },
+            )}`}
+          </span>
+          {status === null ? null : (
+            <span role="img" aria-label={status.label} className="inline-flex">
+              <TopStatusIcon icon={status.icon} className={cn("size-3", status.className)} />
+            </span>
+          )}
+        </span>
+      )}
+    </>
+  );
+}
 
 type SidebarThreadRowProps = {
   thread: SidebarThreadSummary;
@@ -672,6 +765,11 @@ type SidebarThreadRowProps = {
   variant: "card" | "slim" | "folder" | "folder-multiline";
   // Fork generations below a parent listed in the same section, capped by the nesting module.
   forkDepth?: number | undefined;
+  // Set only on a parent whose forks list in the same section; drives the chevron.
+  forksExpanded?: boolean | undefined;
+  // Every fork a collapsed parent hides, for its count and most urgent status.
+  hiddenForks?: readonly SidebarThreadSummary[] | undefined;
+  onToggleForks?: ((threadRef: ScopedThreadRef, collapsed: boolean) => void) | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
   variantAction: SidebarSweepAction;
@@ -1107,6 +1205,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.stopPropagation();
     onUnsnooze(threadRef);
   };
+  const { forksExpanded, onToggleForks } = props;
+  const forkToggle =
+    forksExpanded === undefined || onToggleForks === undefined ? null : (
+      <SidebarForkToggle
+        expanded={forksExpanded}
+        hiddenForks={props.hiddenForks ?? NO_HIDDEN_FORKS}
+        onToggle={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onToggleForks(threadRef, forksExpanded);
+        }}
+      />
+    );
   const handleUnpinClick = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -1790,6 +1901,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            {forkToggle}
             {inFolder ? null : (
               <span
                 className={cn(
@@ -2053,6 +2165,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 LINE_BADGE_ROOM_CLASS_NAME,
               )}
             >
+              {forkToggle}
               {draftIndicator}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the

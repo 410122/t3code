@@ -1,11 +1,13 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   createMemoizedThreadListNester,
   nestThreadListSection,
+  resolveHiddenForksStatus,
   type NestableThread,
 } from "./threadNesting.ts";
+import type { ThreadListRowStatusInput } from "./threadStatus.ts";
 
 const LOCAL = EnvironmentId.make("local");
 
@@ -102,6 +104,112 @@ describe("nestThreadListSection", () => {
   });
 });
 
+describe("collapsing forks", () => {
+  const key = (id: string) => `${LOCAL}:${id}`;
+  const visibleRows = (threads: readonly NestableThread[], collapsed: readonly string[]) =>
+    nestThreadListSection(threads, { collapsedParentKeys: collapsed }).map(
+      (row) =>
+        `${row.thread.id}@${row.depth}` +
+        (row.hasForks ? (row.expanded ? " v" : ` > +${row.hiddenForks.length}`) : ""),
+    );
+
+  it("shows a chevron only on threads with forks in the section", () => {
+    expect(
+      visibleRows(
+        [
+          thread("parent"),
+          thread("fork", { forkOf: "parent" }),
+          thread("other"),
+          thread("orphan", { forkOf: "elsewhere" }),
+        ],
+        [],
+      ),
+    ).toEqual(["parent@0 v", "fork@1", "other@0", "orphan@0"]);
+  });
+
+  it("hides every descendant of a collapsed parent and counts them", () => {
+    expect(
+      visibleRows(
+        [
+          thread("parent"),
+          thread("fork", { forkOf: "parent" }),
+          thread("fork-of-fork", { forkOf: "fork" }),
+          thread("sibling", { forkOf: "parent" }),
+          thread("other"),
+        ],
+        [key("parent")],
+      ),
+    ).toEqual(["parent@0 > +3", "other@0"]);
+  });
+
+  it("collapses a nested parent without hiding its own parent's other forks", () => {
+    expect(
+      visibleRows(
+        [
+          thread("parent"),
+          thread("fork", { forkOf: "parent" }),
+          thread("fork-of-fork", { forkOf: "fork" }),
+          thread("sibling", { forkOf: "parent" }),
+        ],
+        [key("fork")],
+      ),
+    ).toEqual(["parent@0 v", "fork@1 > +1", "sibling@1"]);
+  });
+
+  it("ignores a collapsed key on a thread with no forks in the section", () => {
+    expect(visibleRows([thread("parent"), thread("other")], [key("parent")])).toEqual([
+      "parent@0",
+      "other@0",
+    ]);
+  });
+});
+
+describe("resolveHiddenForksStatus", () => {
+  const idle: ThreadListRowStatusInput = {
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    runtime: null,
+    latestRun: null,
+  };
+  const running: ThreadListRowStatusInput = {
+    ...idle,
+    runtime: {
+      status: "running",
+      activeRunId: RunId.make("run"),
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      providerName: null,
+      lastError: null,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+  };
+  const unreadCompletion: ThreadListRowStatusInput = {
+    ...idle,
+    latestRun: {
+      runId: RunId.make("run"),
+      status: "completed",
+      requestedAt: null,
+      startedAt: null,
+      completedAt: "2026-01-02T00:00:00.000Z",
+      assistantMessageId: null,
+    },
+    lastVisitedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const readCompletion = { ...unreadCompletion, lastVisitedAt: "2026-01-03T00:00:00.000Z" };
+  const needsApproval = { ...running, hasPendingApprovals: true };
+  const needsInput = { ...idle, hasPendingUserInput: true };
+
+  it("is quiet when no hidden fork needs anything", () => {
+    expect(resolveHiddenForksStatus([idle, readCompletion])).toBeNull();
+  });
+
+  it("ranks needs input or approval over working over an unread completion", () => {
+    expect(resolveHiddenForksStatus([unreadCompletion, running, needsInput])).toBe("input");
+    expect(resolveHiddenForksStatus([needsApproval, unreadCompletion])).toBe("approval");
+    expect(resolveHiddenForksStatus([unreadCompletion, running, idle])).toBe("working");
+    expect(resolveHiddenForksStatus([readCompletion, unreadCompletion])).toBe("unread");
+  });
+});
+
 describe("createMemoizedThreadListNester", () => {
   it("returns the same rows while the section's threads are unchanged", () => {
     const nest = createMemoizedThreadListNester();
@@ -110,5 +218,12 @@ describe("createMemoizedThreadListNester", () => {
     const first = nest([parent, fork]);
     expect(nest([parent, fork])).toBe(first);
     expect(nest([parent, { ...fork }])).not.toBe(first);
+  });
+
+  it("rebuilds the rows when the collapsed parents change", () => {
+    const nest = createMemoizedThreadListNester();
+    const threads = [thread("parent"), thread("fork", { forkOf: "parent" })];
+    expect(nest(threads, { collapsedParentKeys: [`${LOCAL}:parent`] })).toHaveLength(1);
+    expect(nest(threads, { collapsedParentKeys: [] })).toHaveLength(2);
   });
 });
