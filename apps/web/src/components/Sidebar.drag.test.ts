@@ -231,6 +231,27 @@ describe("sidebar drag projection", () => {
     thread("s1", "settled"),
   ];
 
+  it("shows a dragged parent's forks under its slot", () => {
+    const items = [
+      pinnedHeader,
+      thread("p", "pinned"),
+      thread("f", "pinned"),
+      thread("q", "pinned"),
+      divider,
+      thread("a1", "active"),
+      settledHeader,
+      thread("s1", "settled"),
+    ];
+    const result = preview(
+      { items, settledOrder: [], settledExpanded: true, forkKeys: new Set(["f"]) },
+      "p",
+      "q",
+    );
+    expect(result.get("q")?.y).toBe(-166);
+    expect(result.get("f")?.y).toBe(83);
+    expect(result.get("a1")).toEqual(stationary);
+  });
+
   it("keeps the pinned header above the gap when a lower pin moves to the top", () => {
     const result = preview(
       { items: pinned, settledOrder: [], settledExpanded: true },

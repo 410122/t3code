@@ -5,6 +5,12 @@ const THREAD_LIST_MAX_FORK_DEPTH = 3;
 
 export type NestableThread = Pick<EnvironmentThreadShell, "environmentId" | "id" | "lineage">;
 
+/**
+ * `time`: a group sits at its highest-ranked member's position.
+ * `manual`: order keys place a group at its parent's position; a fork's key only orders siblings.
+ */
+export type ThreadListOrdering = "time" | "manual";
+
 export interface ThreadListRow<T> {
   readonly thread: T;
   readonly depth: number;
@@ -19,12 +25,13 @@ function forkParentKey(thread: NestableThread): string | null {
 /**
  * Orders one section's threads, already sorted by the section's rule, into rows with each fork
  * under its parent. A fork nests only when its parent (same environment) is in `threads`; any
- * other thread is a root. A group sits at its highest-ranked member's position, and siblings keep
- * their input order.
+ * other thread is a root. Groups are placed per `ordering`; siblings keep their input order.
  */
 export function nestThreadListSection<T extends NestableThread>(
   threads: readonly T[],
+  options: { readonly ordering?: ThreadListOrdering } = {},
 ): ReadonlyArray<ThreadListRow<T>> {
+  const manual = options.ordering === "manual";
   const indexByKey = new Map<string, number>();
   threads.forEach((thread, index) =>
     indexByKey.set(`${thread.environmentId}\u0000${thread.id}`, index),
@@ -70,7 +77,7 @@ export function nestThreadListSection<T extends NestableThread>(
   };
   for (let index = 0; index < threads.length; index += 1) {
     const root = rootOf[index]!;
-    if (placedRoots.has(root)) continue;
+    if (placedRoots.has(root) || (manual && root !== index)) continue;
     placedRoots.add(root);
     emit(root, 0);
   }
@@ -80,19 +87,23 @@ export function nestThreadListSection<T extends NestableThread>(
 /** Reuses the last rows while the section's threads are reference-identical. */
 export function createMemoizedThreadListNester<T extends NestableThread>(): (
   threads: readonly T[],
+  ordering?: ThreadListOrdering,
 ) => ReadonlyArray<ThreadListRow<T>> {
   let lastInput: readonly T[] | null = null;
+  let lastOrdering: ThreadListOrdering = "time";
   let lastOutput: ReadonlyArray<ThreadListRow<T>> = [];
-  return (threads) => {
+  return (threads, ordering = "time") => {
     if (
       lastInput !== null &&
+      lastOrdering === ordering &&
       lastInput.length === threads.length &&
       lastInput.every((thread, index) => thread === threads[index])
     ) {
       return lastOutput;
     }
     lastInput = threads;
-    lastOutput = nestThreadListSection(threads);
+    lastOrdering = ordering;
+    lastOutput = nestThreadListSection(threads, { ordering });
     return lastOutput;
   };
 }

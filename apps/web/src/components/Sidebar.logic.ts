@@ -248,18 +248,36 @@ type SidebarDropTarget = {
   readonly activeOrder: readonly string[];
 };
 
+/**
+ * `forkKeys` are rows listed under a parent. A dragged parent carries the forks listed under it
+ * within its section, and a drop inside another group lands after that group.
+ */
 export function resolveSidebarDropTarget(
   items: readonly SidebarListItem[],
   activeKey: string,
   overId: string,
+  forkKeys?: ReadonlySet<string>,
 ): SidebarDropTarget | null {
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === activeKey);
   const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
-  if (activeIndex === -1 || overIndex === -1 || items[activeIndex]?.kind !== "thread") return null;
-  const moved = items.filter((_, index) => index !== activeIndex);
-  moved.splice(overIndex, 0, items[activeIndex]!);
+  const active = items[activeIndex];
+  if (activeIndex === -1 || overIndex === -1 || active?.kind !== "thread") return null;
+  let moved = items.filter((_, index) => index !== activeIndex);
+  moved.splice(overIndex, 0, active);
   const section = sectionAtSidebarSlot(moved, overIndex);
   if (section === "working" || section === "snoozed") return null;
+  if (forkKeys !== undefined && forkKeys.size > 0) {
+    const isFork = (item: SidebarListItem | undefined) =>
+      item?.kind === "thread" && forkKeys.has(item.key);
+    const carried: SidebarListItem[] = [];
+    for (let index = activeIndex + 1; isFork(items[index]); index += 1) {
+      if (section === active.section) carried.push(items[index]!);
+    }
+    moved = moved.filter((item) => item !== active && !carried.includes(item));
+    let slot = overIndex > activeIndex ? overIndex - carried.length : overIndex;
+    while (isFork(moved[slot])) slot += 1;
+    moved.splice(slot, 0, active, ...carried);
+  }
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
   let currentSection: SidebarSection = "pinned";
@@ -378,6 +396,8 @@ export function planSidebarThreadDrop(input: {
   readonly activeKeysById: ReadonlyMap<string, string | null | undefined>;
   readonly activeReorderableKeys?: ReadonlySet<string>;
   readonly activeTimeOrdered?: boolean;
+  /** Forks listed under a parent; their order keys only order siblings, so drops never key them. */
+  readonly forkKeys?: ReadonlySet<string>;
 }): SidebarThreadDropPlan {
   const {
     activeKey,
@@ -397,10 +417,11 @@ export function planSidebarThreadDrop(input: {
     return { kind: "none" };
   }
   const arrange = (
-    order: readonly string[],
+    rows: readonly string[],
     keysById: ReadonlyMap<string, string | null | undefined>,
     writable: ReadonlySet<string> | undefined,
   ) => {
+    const order = input.forkKeys ? rows.filter((key) => !input.forkKeys!.has(key)) : rows;
     if (!writable) return planPinnedReorder({ orderedIds: order, keysById, movedId: activeKey });
     if (!writable.has(activeKey)) return null;
     const assignments = planPinnedReorder({

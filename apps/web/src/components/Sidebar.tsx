@@ -430,22 +430,29 @@ function resolveDraggedOrders(input: {
   if (thread === undefined) return NO_DRAGGED_ORDERS;
   const others = (list: readonly EnvironmentThreadShell[]) =>
     list.filter((candidate) => threadShellKey(candidate) !== drag.activeKey);
+  const nestedKeys = (sorted: readonly EnvironmentThreadShell[]) =>
+    threadsOfRows(nestThreadListSection(sorted)).map(threadShellKey);
   return {
-    settledOrder: sortSettledThreads([
-      ...others(settledThreads),
-      applySidebarThreadDrop(thread, "settled", drag.occurredAt),
-    ]).map(threadShellKey),
+    settledOrder: nestedKeys(
+      sortSettledThreads([
+        ...others(settledThreads),
+        applySidebarThreadDrop(thread, "settled", drag.occurredAt),
+      ]),
+    ),
     activeOrder: workingShelfEnabled
-      ? sortInboxThreadsByReturn(
-          [...others(activeThreads), applySidebarThreadDrop(thread, "active", drag.occurredAt)],
-          inboxReturns.returnedAt,
-        ).map(threadShellKey)
+      ? nestedKeys(
+          sortInboxThreadsByReturn(
+            [...others(activeThreads), applySidebarThreadDrop(thread, "active", drag.occurredAt)],
+            inboxReturns.returnedAt,
+          ),
+        )
       : undefined,
   };
 }
 
 function createSectionNesters() {
   return {
+    pinned: createMemoizedThreadListNester<EnvironmentThreadShell>(),
     active: createMemoizedThreadListNester<EnvironmentThreadShell>(),
     working: createMemoizedThreadListNester<EnvironmentThreadShell>(),
     snoozed: createMemoizedThreadListNester<EnvironmentThreadShell>(),
@@ -549,13 +556,17 @@ function useSidebarThreads(input: {
   });
 
   const [sectionNesters] = useState(createSectionNesters);
-  // Drops in order-keyed sections key a row between its neighbours, which nesting would reorder.
-  // Pinned is always order-keyed; Active is unless the Working shelf sorts it by time.
-  const activeRows = workingShelfEnabled ? sectionNesters.active(partition.activeThreads) : null;
+  // Active is order-keyed unless the Working shelf sorts it by time; project folders list it flat.
+  const activeRows = workingShelfEnabled
+    ? sectionNesters.active(partition.activeThreads)
+    : folderGroups === null
+      ? sectionNesters.active(partition.activeThreads, "manual")
+      : null;
+  const pinnedRows = sectionNesters.pinned(partition.pinnedThreads, "manual");
   const workingRows = sectionNesters.working(partition.workingThreads);
   const snoozedRows = sectionNesters.snoozed(partition.snoozedThreads);
   const settledRows = sectionNesters.settled(partition.settledThreads);
-  const pinnedThreads = partition.pinnedThreads;
+  const pinnedThreads = threadsOfRows(pinnedRows);
   const activeThreads = activeRows === null ? partition.activeThreads : threadsOfRows(activeRows);
   const workingThreads = threadsOfRows(workingRows);
   const snoozedThreads = threadsOfRows(snoozedRows);
@@ -641,6 +652,7 @@ function useSidebarThreads(input: {
       if (row.depth > 0) forkDepthByKey.set(threadShellKey(row.thread), row.depth);
     }
   };
+  recordForkDepths(pinnedThreads, pinnedRows);
   if (activeRows !== null) recordForkDepths(activeThreads, activeRows);
   recordForkDepths(visibleWorkingThreads, workingRows);
   recordForkDepths(visibleSnoozedThreads, snoozedRows);
@@ -702,6 +714,7 @@ function useSidebarThreads(input: {
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     forkDepthByKey,
+    forkKeys: new Set(forkDepthByKey.keys()),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
@@ -1469,6 +1482,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleWorkingThreads,
     orderedThreadKeys,
     forkDepthByKey,
+    forkKeys,
     threadByKey,
     settledThreadKeys,
     snoozedThreadKeys,
@@ -2264,7 +2278,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   }, [listMotionPass, shelfExpansionKey]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
-      ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
+      ? resolveSidebarDropTarget(
+          sidebarListItems,
+          String(event.active.id),
+          String(event.over.id),
+          forkKeys,
+        )
       : null;
     setDragState((current) =>
       current === null || current.activeKey !== String(event.active.id)
@@ -2294,6 +2313,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledVisibleCount,
     routeThreadKey: routeRowThreadKey,
     snoozedThreadCount: snoozedThreads.length,
+    forkKeys,
   });
   const draggedThreadKey = dragState?.activeKey;
   const draggedFromSection = dragState?.activeSection;
@@ -2305,7 +2325,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (source === undefined) return createSidebarCollisionDetection(() => false);
     return createSidebarCollisionDetection(
       (id) => {
-        const target = resolveSidebarDropTarget(sidebarListItems, draggedThreadKey, id);
+        const target = resolveSidebarDropTarget(sidebarListItems, draggedThreadKey, id, forkKeys);
         if (target === null) return false;
         return (
           planSidebarThreadDrop({
@@ -2322,6 +2342,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             activeKeysById,
             activeReorderableKeys: activeReorderableThreadKeys,
             activeTimeOrdered: workingShelfEnabled,
+            forkKeys,
           }).kind !== "none"
         );
       },
@@ -2338,7 +2359,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target =
       event.over === null
         ? null
-        : resolveSidebarDropTarget(sidebarListItems, activeKey, String(event.over.id));
+        : resolveSidebarDropTarget(sidebarListItems, activeKey, String(event.over.id), forkKeys);
     const activeThread = threadByKey.get(activeKey);
     if (activeSection === undefined || target === null || activeThread === undefined) return;
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
@@ -2356,6 +2377,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activeKeysById,
       activeReorderableKeys: activeReorderableThreadKeys,
       activeTimeOrdered: workingShelfEnabled,
+      forkKeys,
     });
     if (plan.kind === "none") return;
     if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey)) return;
@@ -3771,6 +3793,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           sortableDisabled={
                             renamingThreadKey === threadKey ||
                             !draggableThreadKeys.has(threadKey) ||
+                            forkDepthByKey.has(threadKey) ||
                             optimisticDrop !== null
                           }
                           thread={thread}
