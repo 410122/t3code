@@ -153,6 +153,18 @@ export function resolveHiddenForksStatus(
   return HIDDEN_FORKS_STATUS_RANK[best] ?? null;
 }
 
+/** How many of `rows` the first `groupLimit` groups span, so a page never splits a group. */
+export function threadListGroupsRowCount(
+  rows: ReadonlyArray<ThreadListRow<unknown>>,
+  groupLimit: number,
+): number {
+  let groups = 0;
+  for (let index = 0; index < rows.length; index += 1) {
+    if (rows[index]!.depth === 0 && ++groups > groupLimit) return index;
+  }
+  return rows.length;
+}
+
 /** Reuses the last rows while the section's threads, ordering and collapsed parents are unchanged. */
 export function createMemoizedThreadListNester<T extends NestableThread>(): (
   threads: readonly T[],

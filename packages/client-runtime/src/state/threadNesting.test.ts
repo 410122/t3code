@@ -5,6 +5,7 @@ import {
   createMemoizedThreadListNester,
   nestThreadListSection,
   resolveHiddenForksStatus,
+  threadListGroupsRowCount,
   type NestableThread,
 } from "./threadNesting.ts";
 import type { ThreadListRowStatusInput } from "./threadStatus.ts";
@@ -172,6 +173,15 @@ describe("collapsing forks", () => {
     ).toEqual(["parent@0 v", "fork@1 > +1", "sibling@1"]);
   });
 
+  it("collapses a group placed at its parent's position in a manually ordered section", () => {
+    expect(
+      nestThreadListSection(
+        [thread("fork", { forkOf: "parent" }), thread("first"), thread("parent")],
+        { ordering: "manual", collapsedParentKeys: [key("parent")] },
+      ).map((row) => `${row.thread.id}@${row.depth}${row.expanded ? "" : " >"}`),
+    ).toEqual(["first@0", "parent@0 >"]);
+  });
+
   it("ignores a collapsed key on a thread with no forks in the section", () => {
     expect(visibleRows([thread("parent"), thread("other")], [key("parent")])).toEqual([
       "parent@0",
@@ -226,6 +236,24 @@ describe("resolveHiddenForksStatus", () => {
   });
 });
 
+describe("nestThreadListSection on search results", () => {
+  it("keeps a matching fork nested when its parent also matches", () => {
+    expect(
+      rowsOf([
+        thread("fork-match", { forkOf: "parent-match" }),
+        thread("other-match"),
+        thread("parent-match"),
+      ]),
+    ).toEqual(["parent-match@0", "fork-match@1", "other-match@0"]);
+  });
+
+  it("lists a matching fork flat when its parent does not match", () => {
+    expect(
+      rowsOf([thread("other-match"), thread("fork-match", { forkOf: "parent-not-matched" })]),
+    ).toEqual(["other-match@0", "fork-match@0"]);
+  });
+});
+
 describe("createMemoizedThreadListNester", () => {
   it("returns the same rows while the section's threads are unchanged", () => {
     const nest = createMemoizedThreadListNester();
@@ -241,5 +269,27 @@ describe("createMemoizedThreadListNester", () => {
     const threads = [thread("parent"), thread("fork", { forkOf: "parent" })];
     expect(nest(threads, { collapsedParentKeys: [`${LOCAL}:parent`] })).toHaveLength(1);
     expect(nest(threads, { collapsedParentKeys: [] })).toHaveLength(2);
+  });
+});
+
+describe("threadListGroupsRowCount", () => {
+  const page = (threads: readonly NestableThread[], groupLimit: number) => {
+    const rows = nestThreadListSection(threads);
+    return rows
+      .slice(0, threadListGroupsRowCount(rows, groupLimit))
+      .map((row) => String(row.thread.id));
+  };
+
+  it("ends a page after whole groups, so a parent keeps its forks", () => {
+    const threads = [
+      thread("a"),
+      thread("parent"),
+      thread("fork", { forkOf: "parent" }),
+      thread("fork-of-fork", { forkOf: "fork" }),
+      thread("b"),
+    ];
+    expect(page(threads, 2)).toEqual(["a", "parent", "fork", "fork-of-fork"]);
+    expect(page(threads, 3)).toEqual(["a", "parent", "fork", "fork-of-fork", "b"]);
+    expect(page(threads, 10)).toHaveLength(5);
   });
 });

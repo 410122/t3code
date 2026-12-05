@@ -49,6 +49,7 @@ import {
 import {
   createMemoizedThreadListNester,
   nestThreadListSection,
+  threadListGroupsRowCount,
   type ThreadListRow,
 } from "@t3tools/client-runtime/state/thread-nesting";
 import { activeThreadSortKey, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
@@ -416,7 +417,9 @@ const NO_DRAGGED_ORDER: readonly string[] = [];
 const NO_DRAGGED_ORDERS: {
   readonly settledOrder: readonly string[];
   readonly activeOrder: readonly string[] | undefined;
-} = { settledOrder: NO_DRAGGED_ORDER, activeOrder: undefined };
+  /** Visible rows the Settled page spans, which counts groups. */
+  readonly settledVisibleCount: number | undefined;
+} = { settledOrder: NO_DRAGGED_ORDER, activeOrder: undefined, settledVisibleCount: undefined };
 
 function resolveDraggedOrders(input: {
   readonly drag: { readonly activeKey: string; readonly occurredAt: string };
@@ -424,28 +427,35 @@ function resolveDraggedOrders(input: {
   readonly settledThreads: readonly EnvironmentThreadShell[];
   readonly activeThreads: readonly EnvironmentThreadShell[];
   readonly workingShelfEnabled: boolean;
+  readonly collapsedParentKeys: readonly string[];
+  readonly settledGroupLimit: number;
 }): typeof NO_DRAGGED_ORDERS {
   const { drag, threadByKey, settledThreads, activeThreads, workingShelfEnabled } = input;
   const thread = threadByKey.get(drag.activeKey);
   if (thread === undefined) return NO_DRAGGED_ORDERS;
   const others = (list: readonly EnvironmentThreadShell[]) =>
     list.filter((candidate) => threadShellKey(candidate) !== drag.activeKey);
-  const nestedKeys = (sorted: readonly EnvironmentThreadShell[]) =>
-    threadsOfRows(nestThreadListSection(sorted)).map(threadShellKey);
+  // Visible rows only: forks a collapsed parent hides have no row to preview.
+  const nestedRows = (sorted: readonly EnvironmentThreadShell[]) =>
+    nestThreadListSection(sorted, { collapsedParentKeys: input.collapsedParentKeys });
+  const settledRows = nestedRows(
+    sortSettledThreads([
+      ...others(settledThreads),
+      applySidebarThreadDrop(thread, "settled", drag.occurredAt),
+    ]),
+  );
   return {
-    settledOrder: nestedKeys(
-      sortSettledThreads([
-        ...others(settledThreads),
-        applySidebarThreadDrop(thread, "settled", drag.occurredAt),
-      ]),
-    ),
+    settledOrder: threadsOfRows(settledRows).map(threadShellKey),
+    settledVisibleCount: threadListGroupsRowCount(settledRows, input.settledGroupLimit),
     activeOrder: workingShelfEnabled
-      ? nestedKeys(
-          sortInboxThreadsByReturn(
-            [...others(activeThreads), applySidebarThreadDrop(thread, "active", drag.occurredAt)],
-            inboxReturns.returnedAt,
+      ? threadsOfRows(
+          nestedRows(
+            sortInboxThreadsByReturn(
+              [...others(activeThreads), applySidebarThreadDrop(thread, "active", drag.occurredAt)],
+              inboxReturns.returnedAt,
+            ),
           ),
-        )
+        ).map(threadShellKey)
       : undefined,
   };
 }
@@ -457,6 +467,7 @@ function createSectionNesters() {
     working: createMemoizedThreadListNester<EnvironmentThreadShell>(),
     snoozed: createMemoizedThreadListNester<EnvironmentThreadShell>(),
     settled: createMemoizedThreadListNester<EnvironmentThreadShell>(),
+    listedSettled: createMemoizedThreadListNester<EnvironmentThreadShell>(),
   };
 }
 
@@ -588,6 +599,12 @@ function useSidebarThreads(input: {
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
+  // The Settled page counts groups, so a page boundary never splits a parent from its forks.
+  // Nested without collapse so its rows line up with `settledThreads`, hidden forks included.
+  const listedSettledRows = sectionNesters.listedSettled(
+    settledThreads.filter(olderSettledShelf.isListed),
+  );
+  const listedSettledGroupCount = listedSettledRows.filter((row) => row.depth === 0).length;
   const shelves = deriveThreadListShelves({
     workingThreads,
     snoozedThreads,
@@ -597,11 +614,11 @@ function useSidebarThreads(input: {
     settledShelfExpanded,
     workingRouteThreadKey: routeRowThreadKey,
     parkedRouteThreadKey: shelfRouteThreadKey,
-    settledLimit: settledVisibleCount,
+    settledLimit: threadListGroupsRowCount(listedSettledRows, settledVisibleCount),
     isListedSettled: olderSettledShelf.isListed,
     unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
-  useOlderSettledShelfGrowth(olderSettledShelf, shelves.listedSettledThreads);
+  useOlderSettledShelfGrowth(olderSettledShelf, listedSettledGroupCount);
   const { settledCount, hiddenSettledCount } = shelves;
   // A collapsed shelf or a settled page can leave a fork without its parent; that fork lists flat.
   const forkRowByKey = new Map<string, ThreadListRow<EnvironmentThreadShell>>();
@@ -697,6 +714,7 @@ function useSidebarThreads(input: {
       ...snoozedThreads,
       ...settledThreads,
     ],
+    collapsedForkParentKeys,
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
@@ -1479,6 +1497,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledThreads,
     snoozeNow,
     searchableThreads,
+    collapsedForkParentKeys,
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
@@ -1594,7 +1613,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // Keep the unvirtualized sidebar search list bounded when a query matches a large project name.
       titleLimit: 50,
     });
-  const threadSearchResults = [...threadTitleResults, ...threadContentResults];
+  // A matching fork nests under its parent only when the parent matches too.
+  const [nestSearchResults] = useState(createMemoizedThreadListNester<EnvironmentThreadShell>);
+  const threadSearchRows = nestSearchResults([...threadTitleResults, ...threadContentResults]);
+  const threadSearchResults = threadsOfRows(threadSearchRows);
   // Only rows listed for their messages show one, and open find on it.
   const threadSearchMatchByKey = new Map(
     threadContentResults.flatMap((thread) => {
@@ -2314,16 +2336,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const sortableIds = sidebarListItems.map(sidebarListItemId);
   // Keep non-drag orders constant to preserve sorting strategy and row identity during streaming.
-  const { settledOrder: draggedSettledOrder, activeOrder: draggedActiveOrder } =
-    dragState === null
-      ? NO_DRAGGED_ORDERS
-      : resolveDraggedOrders({
-          drag: dragState,
-          threadByKey,
-          settledThreads,
-          activeThreads,
-          workingShelfEnabled,
-        });
+  const {
+    settledOrder: draggedSettledOrder,
+    activeOrder: draggedActiveOrder,
+    settledVisibleCount: draggedSettledVisibleCount,
+  } = dragState === null
+    ? NO_DRAGGED_ORDERS
+    : resolveDraggedOrders({
+        drag: dragState,
+        threadByKey,
+        settledThreads,
+        activeThreads,
+        workingShelfEnabled,
+        collapsedParentKeys: collapsedForkParentKeys,
+        settledGroupLimit: settledVisibleCount,
+      });
   const sidebarSortingStrategy = createSidebarSortingStrategy({
     items: sidebarListItems,
     enabled: !isContextDrag,
@@ -2331,7 +2358,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledOrder: draggedSettledOrder,
     ...(draggedActiveOrder === undefined ? {} : { activeOrder: draggedActiveOrder }),
     settledExpanded: settledShelfExpanded,
-    settledVisibleCount,
+    ...(draggedSettledVisibleCount === undefined
+      ? {}
+      : { settledVisibleCount: draggedSettledVisibleCount }),
     routeThreadKey: routeRowThreadKey,
     snoozedThreadCount: snoozedThreads.length,
     forkKeys,
@@ -3644,7 +3673,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   aria-label={gt`Thread search results`}
                   className="flex flex-col gap-px"
                 >
-                  {threadSearchResults.map((thread, index) => {
+                  {threadSearchRows.map(({ thread, depth }, index) => {
                     const threadKey = scopedThreadKey(
                       scopeThreadRef(thread.environmentId, thread.id),
                     );
@@ -3654,6 +3683,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         isSettled={settledThreadKeys.has(threadKey)}
                         key={threadKey}
                         thread={thread}
+                        forkDepth={depth}
                         project={
                           projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
                         }
