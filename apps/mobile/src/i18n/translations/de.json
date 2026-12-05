@@ -13578,5 +13578,15 @@
     ]
   ],
   "09a9781f13a37267": "Forks einklappen",
-  "b751f8b75eb1403e": "Forks ausklappen"
+  "b751f8b75eb1403e": "Forks ausklappen",
+  "ceef6e97132dfabd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Fork ausgeblendet"],
+        "other": [["count"], " Forks ausgeblendet"]
+      }
+    ]
+  ]
 }

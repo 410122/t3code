@@ -14591,5 +14591,15 @@
     ]
   ],
   "09a9781f13a37267": "Zwiń forki",
-  "b751f8b75eb1403e": "Rozwiń forki"
+  "b751f8b75eb1403e": "Rozwiń forki",
+  "ceef6e97132dfabd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fork ukryty"],
+        "other": [["count"], " forków ukrytych"]
+      }
+    ]
+  ]
 }

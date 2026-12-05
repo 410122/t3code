@@ -292,7 +292,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
+    collapsedForkParentKeys,
+    setForkGroupCollapsed,
   } = useThreadListV2ShelfPreferences();
+  const toggleForks = (thread: EnvironmentThreadShell, collapse: boolean) =>
+    setForkGroupCollapsed(scopedThreadKey(thread.environmentId, thread.id), collapse);
   const now = useThreadListNow(threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
@@ -342,6 +346,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+    collapsedForkParentKeys,
   });
   const baseListItems: readonly Exclude<SidebarListItem, ThreadListV2ShelfSpacerItem>[] =
     settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0
@@ -502,6 +507,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             snoozed={item.item.snoozed}
             pinned={item.item.pinned}
             wokeAt={item.item.wokeAt}
+            forkDepth={item.item.forkDepth}
+            forksExpanded={item.item.forksExpanded}
+            hiddenForkCount={item.item.hiddenForkCount}
+            hiddenForksStatus={item.item.hiddenForksStatus}
+            onToggleForks={toggleForks}
             snoozePresetMinute={item.snoozePresetMinute}
             resolvedSnoozePresets={
               item.snoozePresetMinute === undefined

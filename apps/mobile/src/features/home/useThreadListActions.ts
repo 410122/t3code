@@ -749,6 +749,7 @@ export function useThreadListActions(): {
       queuedThreadKeys: appAtomRegistry.get(queuedThreadKeysAtom),
       settlementEnvironmentIds: new Set(configs.keys()),
       snoozeEnvironmentIds: new Set(configs.keys()),
+      groupsOnly: true,
     });
     const assignments = createThreadMovePlanner({
       allThreads: shells,

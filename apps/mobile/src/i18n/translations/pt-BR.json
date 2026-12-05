@@ -13528,5 +13528,15 @@
     ]
   ],
   "09a9781f13a37267": "Recolher forks",
-  "b751f8b75eb1403e": "Expandir forks"
+  "b751f8b75eb1403e": "Expandir forks",
+  "ceef6e97132dfabd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fork oculto"],
+        "other": [["count"], " forks ocultos"]
+      }
+    ]
+  ]
 }
