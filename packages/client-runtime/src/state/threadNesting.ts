@@ -31,9 +31,17 @@ export interface ThreadListNestingOptions {
   readonly ordering?: ThreadListOrdering;
   /** Scoped thread keys of parents the user collapsed; groups are expanded by default. */
   readonly collapsedParentKeys?: readonly string[];
+  /**
+   * Scoped key of the open thread. Its collapsed ancestors render expanded so it stays visible;
+   * the stored collapsed keys are left alone, so the group collapses again once it is left.
+   */
+  readonly revealThreadKey?: string | null;
 }
 
 const NO_FORKS: readonly never[] = [];
+
+const threadKeyOf = (thread: NestableThread) =>
+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
 function forkParentKey(thread: NestableThread): string | null {
   const { lineage } = thread;
@@ -89,6 +97,16 @@ export function nestThreadListSection<T extends NestableThread>(
     if (parent !== -1) children[parent]!.push(index);
   }
 
+  const revealIndex =
+    options.revealThreadKey == null
+      ? -1
+      : threads.findIndex((thread) => threadKeyOf(thread) === options.revealThreadKey);
+  if (revealIndex !== -1) {
+    for (let ancestor = parentOf[revealIndex]!; ancestor !== -1; ancestor = parentOf[ancestor]!) {
+      collapsed.delete(threadKeyOf(threads[ancestor]!));
+    }
+  }
+
   const rows: ThreadListRow<T>[] = [];
   const placedRoots = new Set<number>();
   const collectDescendants = (index: number, into: T[]) => {
@@ -101,8 +119,7 @@ export function nestThreadListSection<T extends NestableThread>(
   const emit = (index: number, level: number) => {
     const thread = threads[index]!;
     const hasForks = children[index]!.length > 0;
-    const expanded =
-      !hasForks || !collapsed.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)));
+    const expanded = !hasForks || !collapsed.has(threadKeyOf(thread));
     rows.push({
       thread,
       depth: Math.min(level, THREAD_LIST_MAX_FORK_DEPTH),
@@ -165,7 +182,7 @@ export function threadListGroupsRowCount(
   return rows.length;
 }
 
-/** Reuses the last rows while the section's threads, ordering and collapsed parents are unchanged. */
+/** Reuses the last rows while the section's threads and nesting options are unchanged. */
 export function createMemoizedThreadListNester<T extends NestableThread>(): (
   threads: readonly T[],
   options?: ThreadListNestingOptions,
@@ -173,12 +190,14 @@ export function createMemoizedThreadListNester<T extends NestableThread>(): (
   let lastInput: readonly T[] | null = null;
   let lastOrdering: ThreadListOrdering | undefined;
   let lastCollapsed: readonly string[] | undefined;
+  let lastReveal: string | null | undefined;
   let lastOutput: ReadonlyArray<ThreadListRow<T>> = [];
   return (threads, options = {}) => {
     if (
       lastInput !== null &&
       lastOrdering === options.ordering &&
       lastCollapsed === options.collapsedParentKeys &&
+      lastReveal === options.revealThreadKey &&
       lastInput.length === threads.length &&
       lastInput.every((thread, index) => thread === threads[index])
     ) {
@@ -187,6 +206,7 @@ export function createMemoizedThreadListNester<T extends NestableThread>(): (
     lastInput = threads;
     lastOrdering = options.ordering;
     lastCollapsed = options.collapsedParentKeys;
+    lastReveal = options.revealThreadKey;
     lastOutput = nestThreadListSection(threads, options);
     return lastOutput;
   };

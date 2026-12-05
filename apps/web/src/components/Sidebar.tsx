@@ -428,6 +428,7 @@ function resolveDraggedOrders(input: {
   readonly activeThreads: readonly EnvironmentThreadShell[];
   readonly workingShelfEnabled: boolean;
   readonly collapsedParentKeys: readonly string[];
+  readonly revealThreadKey: string | null;
   readonly settledGroupLimit: number;
 }): typeof NO_DRAGGED_ORDERS {
   const { drag, threadByKey, settledThreads, activeThreads, workingShelfEnabled } = input;
@@ -437,7 +438,10 @@ function resolveDraggedOrders(input: {
     list.filter((candidate) => threadShellKey(candidate) !== drag.activeKey);
   // Visible rows only: forks a collapsed parent hides have no row to preview.
   const nestedRows = (sorted: readonly EnvironmentThreadShell[]) =>
-    nestThreadListSection(sorted, { collapsedParentKeys: input.collapsedParentKeys });
+    nestThreadListSection(sorted, {
+      collapsedParentKeys: input.collapsedParentKeys,
+      revealThreadKey: input.revealThreadKey,
+    });
   const settledRows = nestedRows(
     sortSettledThreads([
       ...others(settledThreads),
@@ -572,7 +576,11 @@ function useSidebarThreads(input: {
 
   const [sectionNesters] = useState(createSectionNesters);
   const collapsedForkParentKeys = useUiStateStore((store) => store.collapsedForkParentKeys);
-  const nesting = { collapsedParentKeys: collapsedForkParentKeys };
+  // The open thread's collapsed ancestors render expanded, so the sidebar can highlight it.
+  const nesting = {
+    collapsedParentKeys: collapsedForkParentKeys,
+    revealThreadKey: routeRowThreadKey,
+  };
   const manualNesting = { ...nesting, ordering: "manual" as const };
   // Active is order-keyed unless the Working shelf sorts it by time; project folders list it flat.
   const activeRows = workingShelfEnabled
@@ -2349,6 +2357,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         activeThreads,
         workingShelfEnabled,
         collapsedParentKeys: collapsedForkParentKeys,
+        revealThreadKey: routeRowThreadKey,
         settledGroupLimit: settledVisibleCount,
       });
   const sidebarSortingStrategy = createSidebarSortingStrategy({

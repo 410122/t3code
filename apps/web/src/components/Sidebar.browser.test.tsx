@@ -1007,6 +1007,14 @@ describe("sidebar fork groups", () => {
     await expect.element(screen.getByText("2 forks hidden")).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
 
+    // Jump numbering counts visible rows, so the second jump skips the hidden forks.
+    const modifier = isMacPlatform(navigator.platform) ? "Meta" : "Control";
+    await userEvent.keyboard(`{${modifier}>}2{/${modifier}}`);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ params: expect.objectContaining({ threadId: "thread-1" }) }),
+    );
+    navigate.mockClear();
+
     const expand = screen.getByRole("button", { name: "Expand forks", exact: true });
     await expect.element(expand).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(expand);

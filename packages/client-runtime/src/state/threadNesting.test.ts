@@ -182,6 +182,28 @@ describe("collapsing forks", () => {
     ).toEqual(["first@0", "parent@0 >"]);
   });
 
+  it("expands every collapsed ancestor of the revealed thread, and only those", () => {
+    const threads = [
+      thread("parent"),
+      thread("fork", { forkOf: "parent" }),
+      thread("fork-of-fork", { forkOf: "fork" }),
+      thread("sibling", { forkOf: "parent" }),
+      thread("sibling-fork", { forkOf: "sibling" }),
+    ];
+    const collapsed = [key("parent"), key("fork"), key("sibling")];
+    const reveal = (revealThreadKey: string | null) =>
+      nestThreadListSection(threads, { collapsedParentKeys: collapsed, revealThreadKey }).map(
+        (row) => `${row.thread.id}@${row.depth}${row.expanded ? "" : " >"}`,
+      );
+    expect(reveal(key("fork-of-fork"))).toEqual([
+      "parent@0",
+      "fork@1",
+      "fork-of-fork@2",
+      "sibling@1 >",
+    ]);
+    expect(reveal(null)).toEqual(["parent@0 >"]);
+  });
+
   it("ignores a collapsed key on a thread with no forks in the section", () => {
     expect(visibleRows([thread("parent"), thread("other")], [key("parent")])).toEqual([
       "parent@0",
@@ -269,6 +291,16 @@ describe("createMemoizedThreadListNester", () => {
     const threads = [thread("parent"), thread("fork", { forkOf: "parent" })];
     expect(nest(threads, { collapsedParentKeys: [`${LOCAL}:parent`] })).toHaveLength(1);
     expect(nest(threads, { collapsedParentKeys: [] })).toHaveLength(2);
+  });
+
+  it("rebuilds the rows when the revealed thread changes", () => {
+    const nest = createMemoizedThreadListNester();
+    const threads = [thread("parent"), thread("fork", { forkOf: "parent" })];
+    const collapsedParentKeys = [`${LOCAL}:parent`];
+    expect(nest(threads, { collapsedParentKeys, revealThreadKey: `${LOCAL}:fork` })).toHaveLength(
+      2,
+    );
+    expect(nest(threads, { collapsedParentKeys, revealThreadKey: null })).toHaveLength(1);
   });
 });
 
