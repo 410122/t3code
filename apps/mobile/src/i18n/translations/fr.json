@@ -13583,5 +13583,7 @@
         "other": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"]
       }
     ]
-  ]
+  ],
+  "09a9781f13a37267": "Replier les forks",
+  "b751f8b75eb1403e": "Déplier les forks"
 }

@@ -18,6 +18,7 @@ import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
 import { m } from "../../i18n/messages.ts";
+import { readPreferences, savePreferences } from "../../state/preferences.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, readEnvironmentScope } from "../../state/server.ts";
@@ -255,6 +256,13 @@ function offerUndo(
       }
     },
   });
+}
+
+/** Collapse state is per device; the open thread's ancestors still render expanded. */
+export function setForksCollapsed(thread: Thread, collapsed: boolean) {
+  const key = `${thread.environmentId}:${thread.id}`;
+  const keys = readPreferences().threadListCollapsedForkParents.filter((entry) => entry !== key);
+  void savePreferences({ threadListCollapsedForkParents: collapsed ? [...keys, key] : keys });
 }
 
 export function archiveThread(thread: Thread) {

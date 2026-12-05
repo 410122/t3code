@@ -488,6 +488,7 @@ function ChatsContent() {
     threadListWorkingShelfExpanded: workingShelfExpanded,
     threadListSnoozedShelfExpanded: snoozedShelfExpanded,
     threadListSettledShelfExpanded: settledShelfExpanded,
+    threadListCollapsedForkParents: collapsedForkParentKeys,
   } = preferences;
   const layout = useMemo(
     () =>
@@ -508,6 +509,8 @@ function ChatsContent() {
         isWorking: inbox.isWorking,
         snoozedShelfExpanded,
         settledShelfExpanded,
+        selectedThreadKey,
+        forkNesting: { collapsedParentKeys: collapsedForkParentKeys },
       }),
     [
       pendingOrder,
@@ -525,6 +528,8 @@ function ChatsContent() {
       inbox,
       snoozedShelfExpanded,
       settledShelfExpanded,
+      selectedThreadKey,
+      collapsedForkParentKeys,
     ],
   );
   const pendingTasks = useMemo(() => {
@@ -622,9 +627,12 @@ function ChatsContent() {
           listEnvironments.autoSettleOptOutEnvironmentIds.has(environmentId),
         titleRegenerationSupported:
           listEnvironments.titleRegenerationEnvironmentIds.has(environmentId),
-        reorderSupported: pinned
-          ? pinReorderEnvironmentIds.has(environmentId)
-          : !workingShelfEnabled && activeReorderEnvironmentIds.has(environmentId),
+        // A fork moves with its parent's group, never on its own.
+        reorderSupported:
+          (item.item.nesting?.depth ?? 0) === 0 &&
+          (pinned
+            ? pinReorderEnvironmentIds.has(environmentId)
+            : !workingShelfEnabled && activeReorderEnvironmentIds.has(environmentId)),
         // Only rows listed for their messages show one.
         searchMatch: layout.contentOnlyThreadKeys.has(matchKey)
           ? searchMatches.get(matchKey)
