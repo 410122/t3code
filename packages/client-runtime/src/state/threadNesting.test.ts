@@ -69,6 +69,22 @@ describe("nestThreadListSection", () => {
     ).toEqual(["stale-parent@0", "hot-fork@1", "cold-fork@1", "unrelated@0"]);
   });
 
+  it("places a group at its parent's own position in a manually ordered section", () => {
+    // Input is the section's order-key order; a fork's key only orders it among its siblings.
+    expect(
+      nestThreadListSection(
+        [
+          thread("late-fork", { forkOf: "parent" }),
+          thread("first"),
+          thread("early-fork", { forkOf: "parent" }),
+          thread("parent"),
+          thread("last"),
+        ],
+        { ordering: "manual" },
+      ).map((row) => `${row.thread.id}@${row.depth}`),
+    ).toEqual(["first@0", "parent@0", "late-fork@1", "early-fork@1", "last@0"]);
+  });
+
   it("keeps a fork at the top level when its parent is not in the section", () => {
     expect(rowsOf([thread("fork", { forkOf: "settled-or-archived" }), thread("other")])).toEqual([
       "fork@0",

@@ -592,6 +592,72 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    describe("fork groups in manually ordered sections", () => {
+      // "f" and "g" are forks listed under "p" and "q".
+      const forkKeys = new Set(["f", "g"]);
+      const grouped: readonly SidebarListItem[] = [
+        marker("pinned-header"),
+        row("p", "pinned"),
+        row("f", "pinned"),
+        row("q", "pinned"),
+        row("g", "pinned"),
+        row("r", "pinned"),
+        marker("pinned-divider"),
+        row("a", "active"),
+        marker("settled-header"),
+      ];
+
+      it("moves a parent together with its forks", () => {
+        expect(resolveSidebarDropTarget(grouped, "p", "r", forkKeys)?.pinnedOrder).toEqual([
+          "q",
+          "g",
+          "r",
+          "p",
+          "f",
+        ]);
+      });
+
+      it("never drops a parent inside another group", () => {
+        expect(resolveSidebarDropTarget(grouped, "p", "q", forkKeys)?.pinnedOrder).toEqual([
+          "q",
+          "g",
+          "p",
+          "f",
+          "r",
+        ]);
+        expect(resolveSidebarDropTarget(grouped, "a", "g", forkKeys)?.pinnedOrder).toEqual([
+          "p",
+          "f",
+          "q",
+          "g",
+          "a",
+          "r",
+        ]);
+      });
+
+      it("writes only the parent's order key", () => {
+        // The fork's key sorts before every root; it only orders the fork among its siblings.
+        const plan = planSidebarThreadDrop({
+          activeKey: "p",
+          activeSection: "pinned",
+          target: { section: "pinned", pinnedOrder: ["q", "p", "f"], activeOrder: [] },
+          pinnedOrder: ["p", "f", "q"],
+          pinnedKeysById: new Map([
+            ["p", "m"],
+            ["f", "a"],
+            ["q", "t"],
+          ]),
+          activeOrder: [],
+          activeKeysById: new Map(),
+          forkKeys: new Set(["f"]),
+        });
+        expect(plan.kind).toBe("reorder-pinned");
+        const assignments = plan.kind === "reorder-pinned" ? plan.assignments : [];
+        expect(assignments.map(({ id }) => id)).toEqual(["p"]);
+        expect(assignments[0]!.orderKey > "t").toBe(true);
+      });
+    });
+
     describe("reordering with cached offline configuration", () => {
       const onlineEnvironmentId = EnvironmentId.make("online");
       const offlineEnvironmentId = EnvironmentId.make("offline");
