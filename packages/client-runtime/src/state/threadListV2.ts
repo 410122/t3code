@@ -22,6 +22,12 @@ import {
   type ThreadMoveAvailability,
 } from "./threadOrder.ts";
 import type { ThreadListProvider } from "./threadListEnvironments.ts";
+import {
+  nestThreadListSection,
+  threadListGroupsRowCount,
+  type ThreadListNestingOptions,
+  type ThreadListRow,
+} from "./threadNesting.ts";
 import { threadSearchMatchKey, threadSearchSubject } from "./threadSearch.ts";
 import {
   canSnooze,
@@ -444,7 +450,24 @@ export interface ThreadListV2Item {
   readonly pinned: boolean;
   readonly wokeAt: string | null;
   readonly isLast: boolean;
+  /** Set on forks and on parents whose forks list in the same section. */
+  readonly nesting?: ThreadListV2Nesting;
 }
+
+export type ThreadListV2Nesting = Omit<ThreadListRow<EnvironmentThreadShell>, "thread">;
+
+const sameNesting = (
+  left: ThreadListV2Nesting | undefined,
+  right: ThreadListV2Nesting | undefined,
+) =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.depth === right.depth &&
+    left.hasForks === right.hasForks &&
+    left.expanded === right.expanded &&
+    left.hiddenForks.length === right.hiddenForks.length &&
+    left.hiddenForks.every((fork, index) => fork === right.hiddenForks[index]));
 
 export interface ThreadListV2Layout {
   readonly items: ThreadListV2Item[];
@@ -534,6 +557,7 @@ export function threadListV2ListItemsAreEqual<P extends ThreadListPendingTask>(
         previous.item.snoozed === item.item.snoozed &&
         previous.item.pinned === item.item.pinned &&
         previous.item.wokeAt === item.item.wokeAt &&
+        sameNesting(previous.item.nesting, item.item.nesting) &&
         previous.snoozeWakeLabelText === item.snoozeWakeLabelText &&
         previous.timeLabel === item.timeLabel &&
         previous.snoozePresetMinute === item.snoozePresetMinute &&
@@ -756,8 +780,32 @@ export function buildThreadListV2Items(input: {
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
   /** Settled threads in scope that are not local (older settled threads not loaded). */
   readonly unloadedSettledCount?: number;
+  /**
+   * Lists each fork under its parent when both are in the same section. `selectedThreadKey`'s
+   * collapsed ancestors render expanded. Settled pages then count groups, not threads.
+   */
+  readonly forkNesting?: { readonly collapsedParentKeys: readonly string[] };
 }): ThreadListV2Layout {
   const now = input.now;
+  const nestingByThread = new Map<EnvironmentThreadShell, ThreadListV2Nesting>();
+  const nestOptions: ThreadListNestingOptions = {
+    collapsedParentKeys: input.forkNesting?.collapsedParentKeys ?? [],
+    revealThreadKey: input.selectedThreadKey ?? null,
+  };
+  const nest = (
+    threads: ReadonlyArray<EnvironmentThreadShell>,
+    options: ThreadListNestingOptions = nestOptions,
+  ): ReadonlyArray<EnvironmentThreadShell> => {
+    if (input.forkNesting === undefined) return threads;
+    return nestThreadListSection(threads, options).map(({ thread, ...nesting }) => {
+      if (nesting.depth > 0 || nesting.hasForks) nestingByThread.set(thread, nesting);
+      return thread;
+    });
+  };
+  const withNesting = <Item extends { readonly thread: EnvironmentThreadShell }>(item: Item) => {
+    const nesting = nestingByThread.get(item.thread);
+    return nesting === undefined ? item : { ...item, nesting };
+  };
   const pending =
     input.pendingOrder == null
       ? null
@@ -857,16 +905,19 @@ export function buildThreadListV2Items(input: {
       const thread = contentOnlyThreadKeys.has(key) ? threadByKey.get(key) : undefined;
       return thread ? [thread] : [];
     });
-    const results = [...rankedMatches, ...contentOnly];
+    // A matching fork nests only under a parent that matches too; search ignores collapse.
+    const results = nest([...rankedMatches, ...contentOnly], {});
     return {
-      items: results.map((thread, index) => ({
-        thread,
-        variant: slim.has(thread) ? "slim" : "card",
-        snoozed: snoozedThreads.has(thread),
-        pinned: pinnedThreads.has(thread),
-        wokeAt: slim.has(thread) ? null : resolveThreadListV2WokeAt(thread, { now }),
-        isLast: index === results.length - 1,
-      })),
+      items: results.map((thread, index) =>
+        withNesting({
+          thread,
+          variant: slim.has(thread) ? "slim" : "card",
+          snoozed: snoozedThreads.has(thread),
+          pinned: pinnedThreads.has(thread),
+          wokeAt: slim.has(thread) ? null : resolveThreadListV2WokeAt(thread, { now }),
+          isLast: index === results.length - 1,
+        }),
+      ),
       hiddenSettledCount: 0,
       listedSettledThreads: [],
       workingCount: 0,
@@ -881,8 +932,11 @@ export function buildThreadListV2Items(input: {
   }
 
   const orderedActive = workingShelfEnabled
-    ? sortInboxThreadsByReturn(active, input.inboxReturnAt)
-    : applyPendingThreadOrder(sortThreadsForListV2(active), "active", pending);
+    ? nest(sortInboxThreadsByReturn(active, input.inboxReturnAt))
+    : nest(applyPendingThreadOrder(sortThreadsForListV2(active), "active", pending), {
+        ...nestOptions,
+        ordering: "manual",
+      });
   const orderedWorking = sortWorkingThreadsBySend(working);
   const orderedSnoozed = [...snoozed].sort(
     (left, right) =>
@@ -902,12 +956,20 @@ export function buildThreadListV2Items(input: {
           (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
         );
   const orderedSettled = sortSettledThreadsReusingLast(settled);
-  const listedSettled =
+  const sortedListedSettled =
     input.isListedSettled === undefined
       ? orderedSettled
       : orderedSettled.filter(input.isListedSettled);
   const settledTotal = orderedSettled.length + (input.unloadedSettledCount ?? 0);
-  const settledLimit = input.settledLimit ?? Number.POSITIVE_INFINITY;
+  // Nested without collapse so a page counts groups and keeps each one whole.
+  const listedSettledRows =
+    input.forkNesting === undefined ? null : nestThreadListSection(sortedListedSettled);
+  const listedSettled =
+    listedSettledRows === null ? sortedListedSettled : listedSettledRows.map((row) => row.thread);
+  const settledLimit =
+    listedSettledRows === null
+      ? (input.settledLimit ?? Number.POSITIVE_INFINITY)
+      : threadListGroupsRowCount(listedSettledRows, input.settledLimit ?? Number.POSITIVE_INFINITY);
   const limitedSettled =
     listedSettled.length > settledLimit ? listedSettled.slice(0, settledLimit) : listedSettled;
   const selectedSettled =
@@ -927,10 +989,9 @@ export function buildThreadListV2Items(input: {
         );
 
   const items: ThreadListV2Item[] = [];
-  for (const thread of applyPendingThreadOrder(
-    sortPinnedThreadsByOrderKey(pinned),
-    "pinned",
-    pending,
+  for (const thread of nest(
+    applyPendingThreadOrder(sortPinnedThreadsByOrderKey(pinned), "pinned", pending),
+    { ...nestOptions, ordering: "manual" },
   )) {
     items.push({
       thread,
@@ -952,7 +1013,7 @@ export function buildThreadListV2Items(input: {
     });
   }
   const workingShelfHeaderIndex = orderedWorking.length > 0 ? items.length : null;
-  for (const thread of visibleWorking) {
+  for (const thread of nest(visibleWorking)) {
     items.push({
       thread,
       variant: "card",
@@ -963,7 +1024,7 @@ export function buildThreadListV2Items(input: {
     });
   }
   const snoozedShelfHeaderIndex = orderedSnoozed.length > 0 ? items.length : null;
-  for (const thread of visibleSnoozed) {
+  for (const thread of nest(visibleSnoozed)) {
     items.push({
       thread,
       variant: "slim",
@@ -974,7 +1035,7 @@ export function buildThreadListV2Items(input: {
     });
   }
   const settledShelfHeaderIndex = settledTotal > 0 ? items.length : null;
-  for (const thread of visibleSettled) {
+  for (const thread of nest(visibleSettled)) {
     items.push({
       thread,
       variant: "slim",
@@ -984,12 +1045,13 @@ export function buildThreadListV2Items(input: {
       isLast: false,
     });
   }
-  const last = items.at(-1);
+  const nestedItems = nestingByThread.size === 0 ? items : items.map(withNesting);
+  const last = nestedItems.at(-1);
   if (last) {
-    items[items.length - 1] = { ...last, isLast: true };
+    nestedItems[nestedItems.length - 1] = { ...last, isLast: true };
   }
   return {
-    items,
+    items: nestedItems,
     hiddenSettledCount: Math.max(0, settledTotal - pagedSettled.length),
     listedSettledThreads: listedSettled,
     workingCount: orderedWorking.length,

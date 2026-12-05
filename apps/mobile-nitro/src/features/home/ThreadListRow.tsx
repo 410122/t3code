@@ -29,6 +29,10 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import type { ThreadListProvider } from "@t3tools/client-runtime/state/thread-list-environments";
 import {
+  resolveHiddenForksStatus,
+  type HiddenForksStatus,
+} from "@t3tools/client-runtime/state/thread-nesting";
+import {
   providerInstanceNameLabel,
   type ThreadRowProviderInstance,
 } from "@t3tools/client-runtime/state/thread-provider-instance";
@@ -149,6 +153,27 @@ const SEARCH_FLUSH_LAYOUT = { marginTop: 4, paddingLeft: 0 } as const;
 const HISTORY_ICON_LAYOUT = { marginRight: -4 } as const;
 const PROVIDER_NAME_LAYOUT = { marginLeft: 6, maxWidth: 140 } as const;
 const DIVIDER_LAYOUT = { height: 1, marginLeft: 20 } as const;
+// Each fork generation indents by this much; the chevron sits in the row's leading padding.
+const FORK_INDENT = 16;
+const FORK_DEPTHS = [0, 1, 2, 3] as const;
+const FORK_INDENT_LAYOUTS = FORK_DEPTHS.map((depth) => ({ paddingLeft: depth * FORK_INDENT }));
+const forkToggleLayouts = (top: number, height: number) =>
+  FORK_DEPTHS.map((depth) => ({
+    position: "absolute" as const,
+    left: depth * FORK_INDENT,
+    top,
+    width: 20,
+    height,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  }));
+const CARD_FORK_TOGGLE_LAYOUTS = forkToggleLayouts(10, TITLE_LINE_HEIGHT);
+const SLIM_FORK_TOGGLE_LAYOUTS = forkToggleLayouts(0, 44);
+const FORK_SUMMARY_LAYOUT = {
+  flexDirection: "row" as const,
+  alignItems: "center" as const,
+  gap: 3,
+};
 const OPACITY_FULL_STYLE = { opacity: 1 } as const;
 const OPACITY_DIM_STYLE = { opacity: 0.55 } as const;
 const RECEDE_OPACITY = 0.55;
@@ -402,8 +427,13 @@ function ThreadListRowView(props: ThreadRowData) {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const splitRole = useSplitRole();
   const { item, context } = props;
-  const { thread, variant } = item.item;
+  const { thread, variant, nesting } = item.item;
   const snoozedRow = item.item.snoozed;
+  const forkDepth = nesting?.depth ?? 0;
+  const forkSummary =
+    nesting === undefined || nesting.expanded ? null : (
+      <HiddenForksSummary forks={nesting.hiddenForks} />
+    );
   const project = context.project;
   const canOperate = context.canOperate;
   const denied = context.operateDenied;
@@ -492,6 +522,9 @@ function ThreadListRowView(props: ThreadRowData) {
         return;
       case "copy-thread-id":
         copyText(thread.id);
+        return;
+      case "toggle-forks":
+        if (nesting !== undefined) Actions.setForksCollapsed(thread, nesting.expanded);
         return;
       case "settle":
         return Actions.settleThread(thread);
@@ -623,7 +656,17 @@ function ThreadListRowView(props: ThreadRowData) {
         config?.environment.capabilities.threadProjectFromScratch === true,
       resolve: m,
     });
-    return triageOnly ? filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id)) : menu;
+    const rowMenu = triageOnly ? filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id)) : menu;
+    return nesting?.hasForks === true
+      ? [
+          {
+            id: "toggle-forks",
+            title: nesting.expanded ? m(msg("Collapse forks")) : m(msg("Expand forks")),
+            systemImage: nesting.expanded ? "chevron.down" : "chevron.right",
+          },
+          ...rowMenu,
+        ]
+      : rowMenu;
   };
 
   const canSwipe =
@@ -776,8 +819,9 @@ function ThreadListRowView(props: ThreadRowData) {
           }}
           status={customStatusNode}
           topTrailing={
-            item.hasQueuedMessages || item.item.pinned ? (
+            item.hasQueuedMessages || item.item.pinned || forkSummary !== null ? (
               <>
+                {forkSummary}
                 {item.hasQueuedMessages ? (
                   <Icon
                     name="tray.and.arrow.up"
@@ -842,6 +886,7 @@ function ThreadListRowView(props: ThreadRowData) {
             {thread.title}
           </Text>
           <View layout={STATUS_CLUSTER_LAYOUT}>
+            {forkSummary}
             {item.hasQueuedMessages ? (
               <Icon
                 name="tray.and.arrow.up"
@@ -1063,6 +1108,7 @@ function ThreadListRowView(props: ThreadRowData) {
             />
           )}
         </View>
+        {forkSummary}
         {item.hasQueuedMessages ? (
           <Icon name="tray.and.arrow.up" size={12} color={theme.muted} />
         ) : null}
@@ -1089,7 +1135,29 @@ function ThreadListRowView(props: ThreadRowData) {
       }}
       style={context.selected ? rowStyles.selectedBg : rowStyles.screenBg}
     >
-      {body}
+      {nesting === undefined ? (
+        body
+      ) : (
+        <View layout={FORK_INDENT_LAYOUTS[forkDepth]}>
+          {body}
+          {nesting.hasForks ? (
+            <Pressable
+              onPress={() => Actions.setForksCollapsed(thread, nesting.expanded)}
+              layout={
+                (variant === "card" ? CARD_FORK_TOGGLE_LAYOUTS : SLIM_FORK_TOGGLE_LAYOUTS)[
+                  forkDepth
+                ]
+              }
+            >
+              <Icon
+                name={nesting.expanded ? "chevron.down" : "chevron.right"}
+                size={12}
+                color={theme.muted}
+              />
+            </Pressable>
+          ) : null}
+        </View>
+      )}
       {variant === "card" && item.showTrailingDivider ? (
         <View layout={DIVIDER_LAYOUT} style={rowStyles.dividerBg} />
       ) : null}
@@ -1117,6 +1185,26 @@ function ThreadListRowView(props: ThreadRowData) {
 }
 
 export const ThreadListRow = memo(ThreadListRowView, threadRowsEqual);
+
+const HIDDEN_FORKS_STATUS: Record<HiddenForksStatus, StatusEntry> = {
+  approval: STATUS_BY_STATUS.approval!,
+  input: STATUS_BY_STATUS.input!,
+  working: STATUS_BY_STATUS.working!,
+  unread: DONE_STATUS,
+};
+
+/** A collapsed parent's hidden fork count and the most urgent status among them. */
+function HiddenForksSummary(props: { readonly forks: ReadonlyArray<EnvironmentThreadShell> }) {
+  const theme = useTheme();
+  const status = resolveHiddenForksStatus(props.forks);
+  const entry = status === null ? null : HIDDEN_FORKS_STATUS[status];
+  return (
+    <View layout={FORK_SUMMARY_LAYOUT}>
+      <Text fontSize={13} color={theme.muted}>{`+${props.forks.length}`}</Text>
+      {entry === null ? null : <Icon name={entry.icon} size={12} color={entry.color(theme)} />}
+    </View>
+  );
+}
 
 const PRIMARY_SWIPE = {
   archive: {

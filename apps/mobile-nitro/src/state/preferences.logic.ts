@@ -271,6 +271,8 @@ const Preferences = Schema.Struct({
   threadListWorkingShelfExpanded: Schema.Boolean,
   threadListSnoozedShelfExpanded: Schema.Boolean,
   threadListSettledShelfExpanded: Schema.Boolean,
+  /** Scoped keys of parent threads whose forks are collapsed in the thread list. */
+  threadListCollapsedForkParents: Schema.Array(Schema.String),
   /** Accounts that chose "Don't show this again" on the post-sign-in T3 Connect sheet. */
   connectOnboardingOptOutAccounts: Schema.Array(Schema.String),
   /** The chosen question kind filter on the Workflows Needs-you tab. */
@@ -318,6 +320,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   threadListWorkingShelfExpanded: false,
   threadListSnoozedShelfExpanded: false,
   threadListSettledShelfExpanded: false,
+  threadListCollapsedForkParents: [],
   connectOnboardingOptOutAccounts: [],
   workflowQuestionKind: null,
   hostPressureDismissals: [],
@@ -460,6 +463,11 @@ export function decodePreferences(raw: string | undefined): Preferences {
       Schema.Boolean,
       record.threadListSettledShelfExpanded,
       DEFAULT_PREFERENCES.threadListSettledShelfExpanded,
+    ),
+    threadListCollapsedForkParents: fieldOr(
+      Schema.Array(Schema.String),
+      record.threadListCollapsedForkParents,
+      DEFAULT_PREFERENCES.threadListCollapsedForkParents,
     ),
     connectOnboardingOptOutAccounts: fieldOr(
       Schema.Array(Schema.String),

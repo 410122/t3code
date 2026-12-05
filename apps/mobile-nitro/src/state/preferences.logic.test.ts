@@ -101,6 +101,7 @@ describe("decodePreferences", () => {
       threadListWorkingShelfExpanded: true,
       threadListSnoozedShelfExpanded: true,
       threadListSettledShelfExpanded: false,
+      threadListCollapsedForkParents: ["env-1:thread-1"],
       connectOnboardingOptOutAccounts: ["user_1"],
       workflowQuestionKind: "approval",
       hostPressureDismissals: [
