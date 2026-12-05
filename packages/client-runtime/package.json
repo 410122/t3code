@@ -487,6 +487,10 @@
       "types": "./src/state/threadList.ts",
       "default": "./src/state/threadList.ts"
     },
+    "./state/thread-nesting": {
+      "types": "./src/state/threadNesting.ts",
+      "default": "./src/state/threadNesting.ts"
+    },
     "./state/thread-status": {
       "types": "./src/state/threadStatus.ts",
       "default": "./src/state/threadStatus.ts"

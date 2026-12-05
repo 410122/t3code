@@ -46,6 +46,11 @@ import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
+import {
+  createMemoizedThreadListNester,
+  nestThreadListSection,
+  type ThreadListRow,
+} from "@t3tools/client-runtime/state/thread-nesting";
 import { activeThreadSortKey, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
   filterSearchableThreads,
@@ -439,6 +444,18 @@ function resolveDraggedOrders(input: {
   };
 }
 
+function createSectionNesters() {
+  return {
+    active: createMemoizedThreadListNester<EnvironmentThreadShell>(),
+    working: createMemoizedThreadListNester<EnvironmentThreadShell>(),
+    snoozed: createMemoizedThreadListNester<EnvironmentThreadShell>(),
+    settled: createMemoizedThreadListNester<EnvironmentThreadShell>(),
+  };
+}
+
+const threadsOfRows = (rows: ReadonlyArray<ThreadListRow<EnvironmentThreadShell>>) =>
+  rows.map((row) => row.thread);
+
 function routeThreadOnly(
   threads: readonly EnvironmentThreadShell[],
   routeThreadKey: string | null,
@@ -531,8 +548,18 @@ function useSidebarThreads(input: {
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const [sectionNesters] = useState(createSectionNesters);
+  // Drops in order-keyed sections key a row between its neighbours, which nesting would reorder.
+  // Pinned is always order-keyed; Active is unless the Working shelf sorts it by time.
+  const activeRows = workingShelfEnabled ? sectionNesters.active(partition.activeThreads) : null;
+  const workingRows = sectionNesters.working(partition.workingThreads);
+  const snoozedRows = sectionNesters.snoozed(partition.snoozedThreads);
+  const settledRows = sectionNesters.settled(partition.settledThreads);
+  const pinnedThreads = partition.pinnedThreads;
+  const activeThreads = activeRows === null ? partition.activeThreads : threadsOfRows(activeRows);
+  const workingThreads = threadsOfRows(workingRows);
+  const snoozedThreads = threadsOfRows(snoozedRows);
+  const settledThreads = threadsOfRows(settledRows);
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -599,6 +626,25 @@ function useSidebarThreads(input: {
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
   ];
+  // A collapsed shelf or a settled page can leave a fork without its parent; that fork lists flat.
+  const forkDepthByKey = new Map<string, number>();
+  const recordForkDepths = (
+    rendered: readonly EnvironmentThreadShell[],
+    sectionRows?: ReadonlyArray<ThreadListRow<EnvironmentThreadShell>>,
+  ) => {
+    // Rendered lists keep section order, so an equal length means the whole section.
+    const rows =
+      sectionRows !== undefined && rendered.length === sectionRows.length
+        ? sectionRows
+        : nestThreadListSection(rendered);
+    for (const row of rows) {
+      if (row.depth > 0) forkDepthByKey.set(threadShellKey(row.thread), row.depth);
+    }
+  };
+  if (activeRows !== null) recordForkDepths(activeThreads, activeRows);
+  recordForkDepths(visibleWorkingThreads, workingRows);
+  recordForkDepths(visibleSnoozedThreads, snoozedRows);
+  recordForkDepths(renderedSettledThreads, settledRows);
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
@@ -611,6 +657,11 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    pinnedThreads,
+    activeThreads,
+    workingThreads,
+    snoozedThreads,
+    settledThreads,
     threads,
     workingShelfEnabled,
     searchableThreads: [
@@ -650,6 +701,7 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
+    forkDepthByKey,
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
@@ -1416,6 +1468,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleSnoozedThreads,
     visibleWorkingThreads,
     orderedThreadKeys,
+    forkDepthByKey,
     threadByKey,
     settledThreadKeys,
     snoozedThreadKeys,
@@ -2157,7 +2210,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   })();
   // Preserve the list while streamed updates leave order unchanged to retain row memoization.
   const sidebarListItemsKey = sidebarListItemsFresh
-    .map((item) => (item.kind === "thread" ? item.section + ":" + item.key : item.marker))
+    .map((item) =>
+      item.kind === "thread"
+        ? `${item.section}:${item.key}:${forkDepthByKey.get(item.key) ?? 0}`
+        : item.marker,
+    )
     .join("\n");
   const [sidebarListItemsState, setSidebarListItems] = useState(sidebarListItemsFresh);
   const [sidebarListItemsKeyState, setSidebarListItemsKeyState] = useState(sidebarListItemsKey);
@@ -3718,6 +3775,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
+                          forkDepth={forkDepthByKey.get(threadKey)}
                           layout={rowLayout}
                           navigationParent={
                             folderRow ??
