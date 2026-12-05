@@ -52,6 +52,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
+import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
@@ -949,31 +950,28 @@ describe("sidebar thread card layout", () => {
 });
 
 describe("sidebar fork groups", () => {
-  it("collapses and expands a parent's forks from its chevron", async () => {
-    const activeProject = project("active");
-    const parent = threadShell(activeProject.id, 0);
-    const fork = (id: string, title: string, parentId: string) =>
-      makeThreadFixture({
-        environmentId: activeProject.environmentId,
-        id: ThreadId.make(id),
-        projectId: activeProject.id,
-        title,
-        lineage: {
-          rootThreadId: parent.id,
-          parentThreadId: ThreadId.make(parentId),
-          relationshipToParent: "fork",
-        },
-      });
-    const threads = [
-      parent,
-      fork("fork-a", "Fork A", "thread-0"),
-      fork("fork-b", "Fork B", "fork-a"),
-      threadShell(activeProject.id, 1),
-    ];
-    const routeThreadRef: ScopedThreadRef = {
+  const activeProject = project("active");
+  const parent = threadShell(activeProject.id, 0);
+  const fork = (id: string, title: string, parentId: string) =>
+    makeThreadFixture({
       environmentId: activeProject.environmentId,
-      threadId: threads[3]!.id,
-    };
+      id: ThreadId.make(id),
+      projectId: activeProject.id,
+      title,
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: ThreadId.make(parentId),
+        relationshipToParent: "fork",
+      },
+    });
+  const threads = [
+    parent,
+    fork("fork-a", "Fork A", "thread-0"),
+    fork("fork-b", "Fork B", "fork-a"),
+    threadShell(activeProject.id, 1),
+  ];
+  const openOn = (thread: EnvironmentThreadShell) => {
+    const routeThreadRef = scopeThreadRef(thread.environmentId, thread.id);
     vi.mocked(useProjects).mockReturnValue([activeProject]);
     vi.mocked(useQuietThreadShells).mockReturnValue(threads);
     vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
@@ -989,12 +987,16 @@ describe("sidebar fork groups", () => {
       routeDraftId: null,
       routeThreadRef,
     });
-    await using screen = await render(
+    return render(
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
-      { router: "/local/thread-1" },
+      { router: `/local/${thread.id}` },
     );
+  };
+
+  it("collapses and expands a parent's forks from its chevron", async () => {
+    await using screen = await openOn(threads[3]!);
     const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
 
     await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
@@ -1022,5 +1024,42 @@ describe("sidebar fork groups", () => {
     await expect.element(screen.getByText("Fork A")).toBeInTheDocument();
     await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("expands a group the open thread revealed from its chevron", async () => {
+    const initial = useUiStateStore.getState();
+    using stack = new DisposableStack();
+    stack.defer(() => useUiStateStore.setState(initial, true));
+    const parentKey = scopedThreadKey(scopeThreadRef(parent.environmentId, parent.id));
+    useUiStateStore.setState({ collapsedForkParentKeys: [parentKey] });
+    await using screen = await openOn(threads[2]!);
+
+    await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
+    const expand = screen.getByRole("button", { name: "Expand forks", exact: true });
+    await expect.element(expand).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(expand);
+
+    expect(useUiStateStore.getState().collapsedForkParentKeys).toEqual([]);
+    await expect
+      .element(screen.getByRole("button", { name: "Collapse forks", exact: true }).first())
+      .toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("nests forks inside project folders and collapses them there", async () => {
+    const initial = useUiStateStore.getState();
+    using stack = new DisposableStack();
+    stack.defer(() => useUiStateStore.setState(initial, true));
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    await using screen = await openOn(threads[3]!);
+
+    await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Collapse forks", exact: true }).first(),
+    );
+
+    await expect.element(screen.getByText("Fork A")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("2 forks hidden")).toBeInTheDocument();
   });
 });

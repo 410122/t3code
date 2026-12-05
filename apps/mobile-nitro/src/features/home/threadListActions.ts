@@ -1,8 +1,10 @@
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { getThreadListV2OrderedSection } from "@t3tools/client-runtime/state/thread-list";
+import { toggleCollapsedKey } from "@t3tools/client-runtime/state/thread-nesting";
 import {
   createPendingThreadOrder,
   createThreadMovePlanner,
@@ -260,9 +262,10 @@ function offerUndo(
 
 /** Collapse state is per device; the open thread's ancestors still render expanded. */
 export function setForksCollapsed(thread: Thread, collapsed: boolean) {
-  const key = `${thread.environmentId}:${thread.id}`;
-  const keys = readPreferences().threadListCollapsedForkParents.filter((entry) => entry !== key);
-  void savePreferences({ threadListCollapsedForkParents: collapsed ? [...keys, key] : keys });
+  const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+  const keys = readPreferences().threadListCollapsedForkParents;
+  const next = toggleCollapsedKey(keys, key, collapsed);
+  if (next !== keys) void savePreferences({ threadListCollapsedForkParents: next });
 }
 
 export function archiveThread(thread: Thread) {

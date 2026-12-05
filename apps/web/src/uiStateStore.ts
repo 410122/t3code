@@ -3,6 +3,7 @@ import { PullRequestMergeMethod } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
+import { toggleCollapsedKey } from "@t3tools/client-runtime/state/thread-nesting";
 
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
 const LEGACY_PERSISTED_STATE_KEYS = [
@@ -327,13 +328,10 @@ function setForkGroupCollapsed(
   parentThreadKey: string,
   collapsed: boolean,
 ): UiState {
-  if (state.collapsedForkParentKeys.includes(parentThreadKey) === collapsed) return state;
-  return {
-    ...state,
-    collapsedForkParentKeys: collapsed
-      ? [...state.collapsedForkParentKeys, parentThreadKey]
-      : state.collapsedForkParentKeys.filter((key) => key !== parentThreadKey),
-  };
+  const keys = toggleCollapsedKey(state.collapsedForkParentKeys, parentThreadKey, collapsed);
+  return keys === state.collapsedForkParentKeys
+    ? state
+    : { ...state, collapsedForkParentKeys: [...keys] };
 }
 
 export function reorderProjects(

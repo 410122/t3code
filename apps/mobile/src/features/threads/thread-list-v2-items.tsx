@@ -342,7 +342,7 @@ function ThreadForkToggle(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const status = props.expanded ? undefined : hiddenForksStatusLabel(props.hiddenForksStatus);
+  const status = hiddenForksStatusLabel(props.hiddenForksStatus);
   return (
     <Pressable
       accessibilityLabel={props.expanded ? gt`Collapse forks` : gt`Expand forks`}
@@ -362,7 +362,7 @@ function ThreadForkToggle(props: {
         weight="semibold"
         style={{ transform: [{ rotate: props.expanded ? "90deg" : "0deg" }] }}
       />
-      {props.expanded ? null : (
+      {props.hiddenForkCount === 0 ? null : (
         <Text className={cn("text-xs tabular-nums", props.textClassName)}>
           +{props.hiddenForkCount}
         </Text>
@@ -1032,7 +1032,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     onToggleForks,
     nesting,
   } = props;
-  const forksExpanded = nesting?.hasForks === true ? nesting.expanded : null;
+  // The chevron shows the stored choice, so it still expands a group the open thread revealed.
+  const forksExpanded = nesting?.hasForks === true ? !nesting.storedCollapsed : null;
   const hiddenForks = nesting?.hiddenForks;
   const hiddenForkCount = hiddenForks?.length ?? 0;
   const hiddenForksStatus = useMemo(
@@ -1141,7 +1142,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     m,
   );
   const hiddenForksLabel =
-    forksExpanded === false
+    hiddenForkCount > 0
       ? gt`${plural(
           { count: hiddenForkCount },
           {

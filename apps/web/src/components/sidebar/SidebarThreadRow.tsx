@@ -665,6 +665,78 @@ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: 
   return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
 }
 
+/** A row's run status as its label, icon, and tint; also summarizes a collapsed parent's forks. */
+function runStatusPresentation(
+  gt: ReturnType<typeof useGT>,
+  input: {
+    readonly status: ReturnType<typeof resolveThreadListRowStatus>;
+    readonly goalActive: boolean;
+    readonly isWoke: boolean;
+    readonly isUnread: boolean;
+  },
+) {
+  return input.status === "preparing" || input.status === "working"
+    ? {
+        label:
+          input.status === "preparing"
+            ? gt`Setting up`
+            : input.goalActive
+              ? gt({ context: "thread status: working on a goal" })`Goal`
+              : gt({ context: "thread status" })`Working`,
+        icon: "working" as const,
+        className: "text-info-foreground",
+      }
+    : input.status === "waiting"
+      ? {
+          label: gt({ context: "thread status" })`Waiting`,
+          icon: "waiting" as const,
+          className: "text-muted-foreground",
+        }
+      : input.status === "approval"
+        ? {
+            label: gt({ context: "thread status: needs approval" })`Approval`,
+            icon: "approval" as const,
+            className: "text-warning-foreground",
+          }
+        : input.status === "input"
+          ? {
+              label: gt({ context: "thread status: needs user input" })`Input`,
+              icon: "input" as const,
+              className: "text-indigo-600 dark:text-indigo-300",
+            }
+          : input.status === "request"
+            ? {
+                label: gt({ context: "thread status: guest request" })`Request`,
+                icon: "request" as const,
+                className: "text-guest-foreground",
+              }
+            : input.status === "limited"
+              ? {
+                  label: gt({ context: "thread status: usage limited" })`Limited`,
+                  icon: "failed" as const,
+                  className: "text-warning-foreground",
+                }
+              : input.status === "failed"
+                ? {
+                    label: gt({ context: "thread status" })`Failed`,
+                    icon: "failed" as const,
+                    className: "text-error-foreground",
+                  }
+                : input.isWoke
+                  ? {
+                      label: gt({ context: "thread status: woke from snooze" })`Woke`,
+                      icon: "woke" as const,
+                      className: "text-warning-foreground",
+                    }
+                  : input.isUnread
+                    ? {
+                        label: gt({ context: "thread status" })`Done`,
+                        icon: "done" as const,
+                        className: "text-success-foreground",
+                      }
+                    : null;
+}
+
 const NO_HIDDEN_FORKS: readonly SidebarThreadSummary[] = [];
 const FORK_INDENT_CLASS_NAMES = ["", "ms-4", "ms-8", "ms-12"] as const;
 
@@ -692,31 +764,14 @@ function SidebarForkToggle(props: {
   );
   const count = hiddenForks.length;
   const status =
-    hiddenStatus === "approval"
-      ? {
-          label: gt({ context: "thread status: needs approval" })`Approval`,
-          icon: "approval" as const,
-          className: "text-warning-foreground",
-        }
-      : hiddenStatus === "input"
-        ? {
-            label: gt({ context: "thread status: needs user input" })`Input`,
-            icon: "input" as const,
-            className: "text-indigo-600 dark:text-indigo-300",
-          }
-        : hiddenStatus === "working"
-          ? {
-              label: gt({ context: "thread status" })`Working`,
-              icon: "working" as const,
-              className: "text-info-foreground",
-            }
-          : hiddenStatus === "unread"
-            ? {
-                label: gt({ context: "thread status" })`Done`,
-                icon: "done" as const,
-                className: "text-success-foreground",
-              }
-            : null;
+    hiddenStatus === null
+      ? null
+      : runStatusPresentation(gt, {
+          status: hiddenStatus === "unread" ? "ready" : hiddenStatus,
+          goalActive: false,
+          isWoke: false,
+          isUnread: hiddenStatus === "unread",
+        });
   return (
     <>
       <button
@@ -732,7 +787,7 @@ function SidebarForkToggle(props: {
           className={cn("size-3.5 transition-transform", props.expanded && "rotate-90")}
         />
       </button>
-      {props.expanded ? null : (
+      {count === 0 ? null : (
         <span
           data-testid="sidebar-fork-hidden-count"
           className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground text-xs tabular-nums"
@@ -1013,67 +1068,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isActive: props.isActive,
     isSelected,
   });
-  const runStatus =
-    status === "preparing" || status === "working"
-      ? {
-          label:
-            status === "preparing"
-              ? gt`Setting up`
-              : thread.goal?.status === "active"
-                ? gt({ context: "thread status: working on a goal" })`Goal`
-                : gt({ context: "thread status" })`Working`,
-          icon: "working" as const,
-          className: "text-info-foreground",
-        }
-      : status === "waiting"
-        ? {
-            label: gt({ context: "thread status" })`Waiting`,
-            icon: "waiting" as const,
-            className: "text-muted-foreground",
-          }
-        : status === "approval"
-          ? {
-              label: gt({ context: "thread status: needs approval" })`Approval`,
-              icon: "approval" as const,
-              className: "text-warning-foreground",
-            }
-          : status === "input"
-            ? {
-                label: gt({ context: "thread status: needs user input" })`Input`,
-                icon: "input" as const,
-                className: "text-indigo-600 dark:text-indigo-300",
-              }
-            : status === "request"
-              ? {
-                  label: gt({ context: "thread status: guest request" })`Request`,
-                  icon: "request" as const,
-                  className: "text-guest-foreground",
-                }
-              : status === "limited"
-                ? {
-                    label: gt({ context: "thread status: usage limited" })`Limited`,
-                    icon: "failed" as const,
-                    className: "text-warning-foreground",
-                  }
-                : status === "failed"
-                  ? {
-                      label: gt({ context: "thread status" })`Failed`,
-                      icon: "failed" as const,
-                      className: "text-error-foreground",
-                    }
-                  : isWoke
-                    ? {
-                        label: gt({ context: "thread status: woke from snooze" })`Woke`,
-                        icon: "woke" as const,
-                        className: "text-warning-foreground",
-                      }
-                    : isUnread
-                      ? {
-                          label: gt({ context: "thread status" })`Done`,
-                          icon: "done" as const,
-                          className: "text-success-foreground",
-                        }
-                      : null;
+  const runStatus = runStatusPresentation(gt, {
+    status,
+    goalActive: thread.goal?.status === "active",
+    isWoke,
+    isUnread,
+  });
   const topStatus =
     status === "connecting" || status === "reconnecting" || status === "offline"
       ? {

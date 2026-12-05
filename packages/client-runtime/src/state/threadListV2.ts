@@ -470,6 +470,7 @@ export const sameThreadListV2Nesting = (
     left.depth === right.depth &&
     left.hasForks === right.hasForks &&
     left.expanded === right.expanded &&
+    left.storedCollapsed === right.storedCollapsed &&
     left.hiddenForks.length === right.hiddenForks.length &&
     left.hiddenForks.every((fork, index) => fork === right.hiddenForks[index]));
 

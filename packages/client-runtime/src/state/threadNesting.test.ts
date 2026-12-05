@@ -6,6 +6,7 @@ import {
   nestThreadListSection,
   resolveHiddenForksStatus,
   threadListGroupsRowCount,
+  toggleCollapsedKey,
   type NestableThread,
 } from "./threadNesting.ts";
 import type { ThreadListRowStatusInput } from "./threadStatus.ts";
@@ -204,11 +205,33 @@ describe("collapsing forks", () => {
     expect(reveal(null)).toEqual(["parent@0 >"]);
   });
 
+  it("keeps a revealed parent's stored collapse, so its chevron can still expand it", () => {
+    const rows = nestThreadListSection(
+      [thread("parent"), thread("fork", { forkOf: "parent" }), thread("other")],
+      { collapsedParentKeys: [key("parent")], revealThreadKey: key("fork") },
+    );
+    expect(rows.map((row) => `${row.thread.id}:${row.expanded}/${row.storedCollapsed}`)).toEqual([
+      "parent:true/true",
+      "fork:true/false",
+      "other:true/false",
+    ]);
+  });
+
   it("ignores a collapsed key on a thread with no forks in the section", () => {
     expect(visibleRows([thread("parent"), thread("other")], [key("parent")])).toEqual([
       "parent@0",
       "other@0",
     ]);
+  });
+});
+
+describe("toggleCollapsedKey", () => {
+  it("adds a key once and removes it, returning the same list when nothing changes", () => {
+    const keys = ["local:a"];
+    expect(toggleCollapsedKey(keys, "local:b", true)).toEqual(["local:a", "local:b"]);
+    expect(toggleCollapsedKey(keys, "local:a", true)).toBe(keys);
+    expect(toggleCollapsedKey(keys, "local:a", false)).toEqual([]);
+    expect(toggleCollapsedKey(keys, "local:b", false)).toBe(keys);
   });
 });
 

@@ -430,8 +430,10 @@ function ThreadListRowView(props: ThreadRowData) {
   const { thread, variant, nesting } = item.item;
   const snoozedRow = item.item.snoozed;
   const forkDepth = nesting?.depth ?? 0;
+  // The chevron shows the stored choice, so it still expands a group the open thread revealed.
+  const forksExpanded = nesting?.hasForks === true && !nesting.storedCollapsed;
   const forkSummary =
-    nesting === undefined || nesting.expanded ? null : (
+    nesting === undefined || nesting.hiddenForks.length === 0 ? null : (
       <HiddenForksSummary forks={nesting.hiddenForks} />
     );
   const project = context.project;
@@ -524,7 +526,7 @@ function ThreadListRowView(props: ThreadRowData) {
         copyText(thread.id);
         return;
       case "toggle-forks":
-        if (nesting !== undefined) Actions.setForksCollapsed(thread, nesting.expanded);
+        if (nesting !== undefined) Actions.setForksCollapsed(thread, forksExpanded);
         return;
       case "settle":
         return Actions.settleThread(thread);
@@ -661,8 +663,8 @@ function ThreadListRowView(props: ThreadRowData) {
       ? [
           {
             id: "toggle-forks",
-            title: nesting.expanded ? m(msg("Collapse forks")) : m(msg("Expand forks")),
-            systemImage: nesting.expanded ? "chevron.down" : "chevron.right",
+            title: forksExpanded ? m(msg("Collapse forks")) : m(msg("Expand forks")),
+            systemImage: forksExpanded ? "chevron.down" : "chevron.right",
           },
           ...rowMenu,
         ]
@@ -1142,7 +1144,7 @@ function ThreadListRowView(props: ThreadRowData) {
           {body}
           {nesting.hasForks ? (
             <Pressable
-              onPress={() => Actions.setForksCollapsed(thread, nesting.expanded)}
+              onPress={() => Actions.setForksCollapsed(thread, forksExpanded)}
               layout={
                 (variant === "card" ? CARD_FORK_TOGGLE_LAYOUTS : SLIM_FORK_TOGGLE_LAYOUTS)[
                   forkDepth
@@ -1150,7 +1152,7 @@ function ThreadListRowView(props: ThreadRowData) {
               }
             >
               <Icon
-                name={nesting.expanded ? "chevron.down" : "chevron.right"}
+                name={forksExpanded ? "chevron.down" : "chevron.right"}
                 size={12}
                 color={theme.muted}
               />

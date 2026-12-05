@@ -23,6 +23,11 @@ export interface ThreadListRow<T> {
   /** Whether forks of this thread are listed in the same section, so it gets a chevron. */
   readonly hasForks: boolean;
   readonly expanded: boolean;
+  /**
+   * The user's stored choice, which the chevron shows and toggles. A revealed group renders
+   * expanded while this stays true, so its chevron click clears the stored collapse.
+   */
+  readonly storedCollapsed: boolean;
   /** Every descendant a collapsed parent hides; empty while expanded. */
   readonly hiddenForks: readonly T[];
 }
@@ -46,7 +51,17 @@ const threadKeyOf = (thread: NestableThread) =>
 function forkParentKey(thread: NestableThread): string | null {
   const { lineage } = thread;
   if (lineage.relationshipToParent !== "fork" || lineage.parentThreadId === null) return null;
-  return `${thread.environmentId}\u0000${lineage.parentThreadId}`;
+  return scopedThreadKey(scopeThreadRef(thread.environmentId, lineage.parentThreadId));
+}
+
+/** Adds or removes a parent's key in a stored collapsed list; the same list when unchanged. */
+export function toggleCollapsedKey(
+  keys: readonly string[],
+  key: string,
+  collapsed: boolean,
+): readonly string[] {
+  if (keys.includes(key) === collapsed) return keys;
+  return collapsed ? [...keys, key] : keys.filter((entry) => entry !== key);
 }
 
 /**
@@ -59,11 +74,10 @@ export function nestThreadListSection<T extends NestableThread>(
   options: ThreadListNestingOptions = {},
 ): ReadonlyArray<ThreadListRow<T>> {
   const manual = options.ordering === "manual";
-  const collapsed = new Set(options.collapsedParentKeys);
+  const storedCollapsed = new Set(options.collapsedParentKeys);
+  const collapsed = new Set(storedCollapsed);
   const indexByKey = new Map<string, number>();
-  threads.forEach((thread, index) =>
-    indexByKey.set(`${thread.environmentId}\u0000${thread.id}`, index),
-  );
+  threads.forEach((thread, index) => indexByKey.set(threadKeyOf(thread), index));
   const parentOf = threads.map((thread, index) => {
     const key = forkParentKey(thread);
     const parent = key === null ? undefined : indexByKey.get(key);
@@ -119,12 +133,14 @@ export function nestThreadListSection<T extends NestableThread>(
   const emit = (index: number, level: number) => {
     const thread = threads[index]!;
     const hasForks = children[index]!.length > 0;
-    const expanded = !hasForks || !collapsed.has(threadKeyOf(thread));
+    const key = threadKeyOf(thread);
+    const expanded = !hasForks || !collapsed.has(key);
     rows.push({
       thread,
       depth: Math.min(level, THREAD_LIST_MAX_FORK_DEPTH),
       hasForks,
       expanded,
+      storedCollapsed: hasForks && storedCollapsed.has(key),
       hiddenForks: expanded ? NO_FORKS : collectDescendants(index, []),
     });
     if (expanded) for (const child of children[index]!) emit(child, level + 1);

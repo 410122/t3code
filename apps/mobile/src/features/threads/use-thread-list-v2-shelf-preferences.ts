@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
+import { toggleCollapsedKey } from "@t3tools/client-runtime/state/thread-nesting";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -53,9 +54,7 @@ export function useThreadListV2ShelfPreferences() {
       transform: (current) => {
         const keys = current.threadListCollapsedForkParents ?? NO_COLLAPSED_FORK_PARENTS;
         return {
-          threadListCollapsedForkParents: collapsed
-            ? [...keys.filter((key) => key !== parentThreadKey), parentThreadKey]
-            : keys.filter((key) => key !== parentThreadKey),
+          threadListCollapsedForkParents: toggleCollapsedKey(keys, parentThreadKey, collapsed),
         };
       },
     });
