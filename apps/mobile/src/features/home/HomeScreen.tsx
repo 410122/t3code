@@ -630,10 +630,7 @@ export function HomeScreen(props: HomeScreenProps) {
         snoozed={item.item.snoozed}
         pinned={item.item.pinned}
         wokeAt={item.item.wokeAt}
-        forkDepth={item.item.forkDepth}
-        forksExpanded={item.item.forksExpanded}
-        hiddenForkCount={item.item.hiddenForkCount}
-        hiddenForksStatus={item.item.hiddenForksStatus}
+        nesting={item.item.nesting}
         onToggleForks={toggleForks}
         snoozePresetMinute={item.snoozePresetMinute}
         resolvedSnoozePresets={

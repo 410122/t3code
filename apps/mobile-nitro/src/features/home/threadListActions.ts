@@ -705,6 +705,7 @@ export async function moveThread(input: Thread, direction: ThreadMoveDestination
     now: nowIso,
     settlementEnvironmentIds: loaded,
     snoozeEnvironmentIds: loaded,
+    groupsOnly: true,
   });
   const assignments = createThreadMovePlanner({
     allThreads: shells,

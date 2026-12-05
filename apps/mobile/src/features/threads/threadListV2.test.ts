@@ -3,6 +3,7 @@ import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { planPinnedReorder } from "@t3tools/client-runtime/state/thread-sort";
+import { resolveHiddenForksStatus } from "@t3tools/client-runtime/state/thread-nesting";
 import {
   createPendingThreadOrder,
   createThreadMovePlanner,
@@ -927,7 +928,7 @@ it("excludes subagents from navigation, search and ordering while retaining user
   const threads = [root, child, fork];
   expect(
     buildThreadListV2Items({ threads, environmentId: null, searchQuery: "", now: NOW }).items.map(
-      (item) => [item.thread.id, item.forkDepth],
+      (item) => [item.thread.id, item.nesting?.depth ?? 0],
     ),
   ).toEqual([
     [root.id, 0],
@@ -958,10 +959,10 @@ describe("fork nesting", () => {
   const rows = (layout: ReturnType<typeof buildThreadListV2Items>) =>
     layout.items.map((item) => [
       item.thread.id,
-      item.forkDepth,
-      item.forksExpanded,
-      item.hiddenForkCount,
-      item.hiddenForksStatus,
+      item.nesting?.depth ?? 0,
+      item.nesting?.hasForks ? item.nesting.expanded : null,
+      item.nesting?.hiddenForks.length ?? 0,
+      item.nesting?.hiddenForks.length ? resolveHiddenForksStatus(item.nesting.hiddenForks) : null,
     ]);
 
   it("lists each fork under its parent, one level per generation", () => {

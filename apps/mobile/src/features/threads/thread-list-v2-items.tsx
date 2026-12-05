@@ -30,7 +30,11 @@ import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
-import type { HiddenForksStatus } from "@t3tools/client-runtime/state/thread-nesting";
+import {
+  resolveHiddenForksStatus,
+  type HiddenForksStatus,
+} from "@t3tools/client-runtime/state/thread-nesting";
+import type { ThreadListV2Nesting } from "@t3tools/client-runtime/state/thread-list";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { StackActions, useNavigation } from "@react-navigation/native";
@@ -999,11 +1003,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
   /** A sample row in the layout editor: no swipe actions, context menu, or live lookups. */
   readonly preview?: boolean;
-  readonly forkDepth?: number;
-  /** Set only on a parent whose forks list in the same section; drives the chevron. */
-  readonly forksExpanded?: boolean | null;
-  readonly hiddenForkCount?: number;
-  readonly hiddenForksStatus?: HiddenForksStatus | null;
+  readonly nesting?: ThreadListV2Nesting | undefined;
   readonly onToggleForks?: (thread: EnvironmentThreadShell, collapse: boolean) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
@@ -1030,9 +1030,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     onSetThreadAutoSettle,
     onMoveThread,
     onToggleForks,
+    nesting,
   } = props;
-  const forksExpanded = props.forksExpanded ?? null;
-  const hiddenForkCount = props.hiddenForkCount ?? 0;
+  const forksExpanded = nesting?.hasForks === true ? nesting.expanded : null;
+  const hiddenForks = nesting?.hiddenForks;
+  const hiddenForkCount = hiddenForks?.length ?? 0;
+  const hiddenForksStatus = useMemo(
+    () => (hiddenForks?.length ? resolveHiddenForksStatus(hiddenForks) : null),
+    [hiddenForks],
+  );
   const canToggleForks = forksExpanded !== null && onToggleForks !== undefined;
   const handleToggleForks = useCallback(() => {
     if (forksExpanded !== null) onToggleForks?.(thread, forksExpanded);
@@ -1853,7 +1859,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     <ThreadForkToggle
       expanded={forksExpanded}
       hiddenForkCount={hiddenForkCount}
-      hiddenForksStatus={props.hiddenForksStatus ?? null}
+      hiddenForksStatus={hiddenForksStatus}
       selected={selected}
       tintClassName={
         selected
@@ -2062,10 +2068,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </RowPressable>
     );
 
+  const forkDepth = nesting?.depth ?? 0;
   const forkIndent =
-    props.forkDepth === undefined || props.forkDepth === 0
-      ? undefined
-      : { marginLeft: props.forkDepth * FORK_INDENT_PER_DEPTH };
+    forkDepth === 0 ? undefined : { marginLeft: forkDepth * FORK_INDENT_PER_DEPTH };
   if (props.preview || !canSwipe)
     return (
       <View style={[rowAppearance.swipeContainerStyle, forkIndent]}>{rowContent(() => {})}</View>

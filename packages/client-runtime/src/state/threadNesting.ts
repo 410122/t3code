@@ -170,6 +170,16 @@ export function resolveHiddenForksStatus(
   return HIDDEN_FORKS_STATUS_RANK[best] ?? null;
 }
 
+/**
+ * A manually ordered section's group roots only, so moves reorder whole groups by the parent's
+ * key and a fork never takes a slot of its own.
+ */
+export function threadListGroupRoots<T extends NestableThread>(threads: readonly T[]): T[] {
+  return nestThreadListSection(threads, { ordering: "manual" }).flatMap((row) =>
+    row.depth === 0 ? [row.thread] : [],
+  );
+}
+
 /** How many of `rows` the first `groupLimit` groups span, so a page never splits a group. */
 export function threadListGroupsRowCount(
   rows: ReadonlyArray<ThreadListRow<unknown>>,

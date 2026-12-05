@@ -27,12 +27,13 @@ import {
   searchThreadList,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
+  sameThreadListV2Nesting,
+  type ThreadListV2Nesting,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
   nestThreadListSection,
-  resolveHiddenForksStatus,
+  threadListGroupRoots,
   threadListGroupsRowCount,
-  type HiddenForksStatus,
   type ThreadListNestingOptions,
   type ThreadListRow,
 } from "@t3tools/client-runtime/state/thread-nesting";
@@ -370,11 +371,7 @@ export function getThreadListV2OrderedSection(input: {
     input.section === "pinned"
       ? sortPinnedThreadsByOrderKey(threads)
       : sortActiveThreadsByOrderKey(threads);
-  const ordered = input.groupsOnly
-    ? nestThreadListSection(sorted, { ordering: "manual" }).flatMap((row) =>
-        row.depth === 0 ? [row.thread] : [],
-      )
-    : sorted;
+  const ordered = input.groupsOnly ? threadListGroupRoots(sorted) : sorted;
   const pending =
     input.pendingOrder?.section === input.section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
@@ -389,12 +386,8 @@ export interface ThreadListV2Item {
   readonly pinned: boolean;
   readonly wokeAt: string | null;
   readonly isLast: boolean;
-  /** Fork generations below a parent listed in the same section, capped by the nesting module. */
-  readonly forkDepth: number;
-  /** Set only on a parent whose forks list in the same section; drives the chevron. */
-  readonly forksExpanded: boolean | null;
-  readonly hiddenForkCount: number;
-  readonly hiddenForksStatus: HiddenForksStatus | null;
+  /** Set on forks and on parents whose forks list in the same section. */
+  readonly nesting?: ThreadListV2Nesting;
 }
 
 export interface ThreadListV2Layout {
@@ -495,10 +488,7 @@ export function threadListV2ListItemsAreEqual(
         previous.item.snoozed === item.item.snoozed &&
         previous.item.pinned === item.item.pinned &&
         previous.item.wokeAt === item.item.wokeAt &&
-        previous.item.forkDepth === item.item.forkDepth &&
-        previous.item.forksExpanded === item.item.forksExpanded &&
-        previous.item.hiddenForkCount === item.item.hiddenForkCount &&
-        previous.item.hiddenForksStatus === item.item.hiddenForksStatus &&
+        sameThreadListV2Nesting(previous.item.nesting, item.item.nesting) &&
         previous.snoozeWakeLabelText === item.snoozeWakeLabelText &&
         previous.timeLabel === item.timeLabel &&
         previous.snoozePresetMinute === item.snoozePresetMinute &&
@@ -677,17 +667,8 @@ const sortSettledThreadsReusingLast = createMemoizedSettledThreadSorter<Environm
 
 type ThreadRow = ThreadListRow<EnvironmentThreadShell>;
 
-const FLAT_ROW = { depth: 0, hasForks: false, expanded: true, hiddenForks: [] } as const;
-
-function forkFields(row: Omit<ThreadRow, "thread">) {
-  return {
-    forkDepth: row.depth,
-    forksExpanded: row.hasForks ? row.expanded : null,
-    hiddenForkCount: row.hiddenForks.length,
-    hiddenForksStatus:
-      row.hiddenForks.length === 0 ? null : resolveHiddenForksStatus(row.hiddenForks),
-  };
-}
+const nestingFields = (nesting: ThreadListV2Nesting) =>
+  nesting.depth > 0 || nesting.hasForks ? { nesting } : {};
 
 // The whole section in list order, forks a collapsed parent hides included.
 const sectionThreadsOfRows = (rows: readonly ThreadRow[]) =>
@@ -792,14 +773,14 @@ export function buildThreadListV2Items(input: {
     // A matching fork nests under its parent only when the parent matches too.
     const results = nestThreadListSection([...titleMatches, ...contentMatches]);
     return {
-      items: results.map(({ thread, depth }, index) => ({
+      items: results.map(({ thread, ...nesting }, index) => ({
         thread,
         variant: slim.has(thread) ? "slim" : "card",
         snoozed: snoozedThreads.has(thread),
         pinned: pinnedThreads.has(thread),
         wokeAt: slim.has(thread) ? null : resolveThreadListV2WokeAt(thread, { now }),
         isLast: index === results.length - 1,
-        ...forkFields({ ...FLAT_ROW, depth }),
+        ...nestingFields(nesting),
       })),
       hiddenSettledCount: 0,
       listedSettledThreads: [],
@@ -870,13 +851,13 @@ export function buildThreadListV2Items(input: {
     rows: readonly ThreadRow[],
     shelf: Pick<ThreadListV2Item, "variant" | "snoozed" | "pinned">,
   ) => {
-    for (const { thread, ...row } of rows) {
+    for (const { thread, ...nesting } of rows) {
       items.push({
         thread,
         ...shelf,
         wokeAt: shelf.variant === "card" ? resolveThreadListV2WokeAt(thread, { now }) : null,
         isLast: false,
-        ...forkFields(row),
+        ...nestingFields(nesting),
       });
     }
   };

@@ -24,6 +24,7 @@ import {
 import type { ThreadListProvider } from "./threadListEnvironments.ts";
 import {
   nestThreadListSection,
+  threadListGroupRoots,
   threadListGroupsRowCount,
   type ThreadListNestingOptions,
   type ThreadListRow,
@@ -413,6 +414,8 @@ export function getThreadListV2OrderedSection(input: {
   readonly settlementEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
+  /** Leave out forks listed under a parent: moves reorder whole groups by the parent's key. */
+  readonly groupsOnly?: boolean;
 }): EnvironmentThreadShell[] {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
   const threads = input.threads.filter((thread) => {
@@ -432,10 +435,11 @@ export function getThreadListV2OrderedSection(input: {
     }
     return (thread.pinnedAt != null) === (input.section === "pinned");
   });
-  const ordered =
+  const sorted =
     input.section === "pinned"
       ? sortPinnedThreadsByOrderKey(threads)
       : sortActiveThreadsByOrderKey(threads);
+  const ordered = input.groupsOnly ? threadListGroupRoots(sorted) : sorted;
   const pending =
     input.pendingOrder?.section === input.section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
@@ -456,7 +460,7 @@ export interface ThreadListV2Item {
 
 export type ThreadListV2Nesting = Omit<ThreadListRow<EnvironmentThreadShell>, "thread">;
 
-const sameNesting = (
+export const sameThreadListV2Nesting = (
   left: ThreadListV2Nesting | undefined,
   right: ThreadListV2Nesting | undefined,
 ) =>
@@ -557,7 +561,7 @@ export function threadListV2ListItemsAreEqual<P extends ThreadListPendingTask>(
         previous.item.snoozed === item.item.snoozed &&
         previous.item.pinned === item.item.pinned &&
         previous.item.wokeAt === item.item.wokeAt &&
-        sameNesting(previous.item.nesting, item.item.nesting) &&
+        sameThreadListV2Nesting(previous.item.nesting, item.item.nesting) &&
         previous.snoozeWakeLabelText === item.snoozeWakeLabelText &&
         previous.timeLabel === item.timeLabel &&
         previous.snoozePresetMinute === item.snoozePresetMinute &&
@@ -815,6 +819,7 @@ export function buildThreadListV2Items(input: {
             ...input,
             section: input.pendingOrder.section,
             pendingOrder: null,
+            groupsOnly: input.forkNesting !== undefined,
           }),
         );
   const query = foldSearchQuery(input.searchQuery);

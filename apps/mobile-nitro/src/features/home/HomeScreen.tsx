@@ -470,6 +470,7 @@ function ChatsContent() {
             now: layoutTime,
             settlementEnvironmentIds,
             snoozeEnvironmentIds,
+            groupsOnly: true,
           }),
         }),
       ]),
