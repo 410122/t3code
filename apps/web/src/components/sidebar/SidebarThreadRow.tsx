@@ -744,6 +744,8 @@ function SidebarForkToggle(props: {
   expanded: boolean;
   hiddenForks: readonly SidebarThreadSummary[];
   onToggle: (event: ReactMouseEvent) => void;
+  /** Folder rows hang the chevron in the gutter so their titles stay aligned. */
+  hanging?: boolean;
 }) {
   const gt = useGT();
   const { hiddenForks } = props;
@@ -780,7 +782,10 @@ function SidebarForkToggle(props: {
         aria-label={props.expanded ? gt`Collapse forks` : gt`Expand forks`}
         data-testid="sidebar-fork-toggle"
         onClick={props.onToggle}
-        className="-ms-1 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground/65 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className={cn(
+          "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground/65 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          props.hanging ? "absolute start-4 top-2.5" : "-ms-1",
+        )}
       >
         <ChevronRightIcon
           aria-hidden
@@ -1215,6 +1220,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SidebarForkToggle
         expanded={forksExpanded}
         hiddenForks={props.hiddenForks ?? NO_HIDDEN_FORKS}
+        hanging={variant === "folder" || variant === "folder-multiline"}
         onToggle={(event) => {
           event.preventDefault();
           event.stopPropagation();
