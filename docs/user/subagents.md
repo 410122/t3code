@@ -19,3 +19,10 @@ T3 Code supports running parallel agents—either spawned natively by a provider
 - **Permissions**: A delegated subagent can never exceed its parent thread's [permission mode](./permission-modes.md).
 - **PR watching**: Subagents cannot watch pull requests—the parent thread watches PRs instead.
 - **Linked machines**: Delegating to a linked machine runs a regular thread on that host and wakes the parent when done; you can watch it live (read-only) without pairing directly ([Read a linked machine's threads](./remote-access.md#read-a-linked-machines-threads)).
+
+## Explain in a side chat
+
+Select text in an assistant response and choose **Explain in side chat** to ask about it without interrupting the thread. Each side chat starts from this thread's conversation, with your selection quoted.
+
+- **Presets**: In **Settings → Threads**, add presets to open one side chat per enabled preset. A preset either sends a prompt or runs a skill. Enter the skill's name without the leading `$`. A preset whose skill the model doesn't offer is skipped with a warning.
+- **Model**: Side chats follow the main thread's model by default. Choose **Fixed model** to always explain with one model. If that model isn't available on the current environment, side chats use the main thread's model instead.

@@ -22786,5 +22786,6 @@
   "20a918166847123a": "Modelo con el que empiezan los chats laterales. Al seguir el hilo principal se usa el modelo elegido en su editor.",
   "600f3309ff332718": "Este proveedor no está disponible en este entorno. Los chats laterales usan el modelo del hilo principal.",
   "607b901b165f0edd": "Seguir el hilo principal",
-  "8415c1dc0b258a4c": "Modelo fijo"
+  "8415c1dc0b258a4c": "Modelo fijo",
+  "50545a6b155c42e8": "Todavía se está iniciando un chat lateral. Inténtalo de nuevo en un momento."
 }

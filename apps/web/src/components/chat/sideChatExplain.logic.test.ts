@@ -183,6 +183,10 @@ describe("resolveExplainModel", () => {
   const fixed = createModelSelection(replay.instanceId, "replay-1", [
     { id: "effort", value: "low" },
   ]);
+  const modelOptions = new Map([
+    [codex.instanceId, [{ slug: "gpt-5.5" }]],
+    [replay.instanceId, [{ slug: "replay-1" }]],
+  ]);
 
   it("follows the composer's model unless a fixed model is set", () => {
     for (const settings of [
@@ -190,7 +194,12 @@ describe("resolveExplainModel", () => {
       { modelMode: "fixed", modelSelection: null },
     ] as const) {
       expect(
-        resolveExplainModel({ settings, composerSelection: composer, providers: [codex, replay] }),
+        resolveExplainModel({
+          settings,
+          composerSelection: composer,
+          providers: [codex, replay],
+          modelOptions,
+        }),
       ).toEqual({ selection: composer, provider: codex, fixedUnavailable: false });
     }
   });
@@ -201,6 +210,7 @@ describe("resolveExplainModel", () => {
         settings: { modelMode: "fixed", modelSelection: fixed },
         composerSelection: composer,
         providers: [codex, replay],
+        modelOptions,
       }),
     ).toEqual({ selection: fixed, provider: replay, fixedUnavailable: false });
   });
@@ -212,6 +222,28 @@ describe("resolveExplainModel", () => {
           settings: { modelMode: "fixed", modelSelection: fixed },
           composerSelection: composer,
           providers,
+          modelOptions,
+        }),
+      ).toEqual({ selection: composer, provider: codex, fixedUnavailable: true });
+    }
+  });
+
+  it("falls back when the fixed provider is unavailable or no longer offers the model", () => {
+    for (const [providers, options] of [
+      [[codex, { ...replay, availability: "unavailable" as const }], modelOptions],
+      [[codex, replay], new Map([[replay.instanceId, [{ slug: "replay-2" }]]])],
+      [
+        [codex, replay],
+        new Map([[replay.instanceId, [{ slug: "replay-1", isUnavailable: true }]]]),
+      ],
+      [[codex, replay], new Map()],
+    ] as const) {
+      expect(
+        resolveExplainModel({
+          settings: { modelMode: "fixed", modelSelection: fixed },
+          composerSelection: composer,
+          providers,
+          modelOptions: options,
         }),
       ).toEqual({ selection: composer, provider: codex, fixedUnavailable: true });
     }

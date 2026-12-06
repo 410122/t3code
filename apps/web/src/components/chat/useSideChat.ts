@@ -38,14 +38,18 @@ export type SideChatMessage = Pick<
   "text" | "attachments" | "context"
 > & { readonly titleSeed: string };
 
+type SideChatStartMessage = Omit<SideChatMessage, "titleSeed"> & { readonly titleSeed?: string };
+
 /**
  * Per-start overrides. A `title` replaces the default one and suppresses the title seed,
- * so the server keeps it; `focus: false` adds the tab without switching to it.
+ * so the server keeps it; `focus: false` adds the tab without switching to it;
+ * `reuseUnconfirmed: false` always forks anew instead of resending an unconfirmed fork.
  */
 type SideChatStartOptions = {
   readonly title?: string;
   readonly modelSelection?: ModelSelection;
   readonly focus?: boolean;
+  readonly reuseUnconfirmed?: boolean;
 };
 
 /**
@@ -80,18 +84,18 @@ export function useSideChat(input: {
   };
   const start = async (
     threadRef: ScopedThreadRef,
-    message: (Omit<SideChatMessage, "titleSeed"> & { readonly titleSeed?: string }) | undefined,
+    message: SideChatStartMessage | undefined,
     options: SideChatStartOptions = {},
-    reuseUnconfirmed = true,
   ): Promise<ThreadId | null> => {
     const settings = input.readSettings();
     const runtimeMode = settings.runtimeMode;
     const modelSelection = options.modelSelection ?? settings.modelSelection;
-    const reused = reuseUnconfirmed
-      ? unconfirmedForks.readReusable(threadRef, (targetThreadId) =>
-          readThreadShell(scopeThreadRef(threadRef.environmentId, targetThreadId)),
-        )
-      : null;
+    const reused =
+      (options.reuseUnconfirmed ?? true)
+        ? unconfirmedForks.readReusable(threadRef, (targetThreadId) =>
+            readThreadShell(scopeThreadRef(threadRef.environmentId, targetThreadId)),
+          )
+        : null;
     const { targetThreadId, commandId } = reused ?? {
       targetThreadId: newThreadId(),
       commandId: CommandId.make(randomUUID()),
@@ -126,7 +130,8 @@ export function useSideChat(input: {
     if (!(await waitForThreadShell(targetRef))) {
       discard();
       // The resent fork's side chat was deleted since; start a new one instead.
-      if (reused !== null) return start(threadRef, message, options, false);
+      if (reused !== null)
+        return start(threadRef, message, { ...options, reuseUnconfirmed: false });
       input.onError(m(msg("The side chat was created, but it did not reach this client.")));
       return null;
     }
@@ -138,7 +143,7 @@ export function useSideChat(input: {
     }
     // A reused side chat not yet loaded at the retry may turn out to have its own run.
     if (reused !== null && sideChatHasStarted(sideChat))
-      return start(threadRef, message, options, false);
+      return start(threadRef, message, { ...options, reuseUnconfirmed: false });
     if (runtimeMode !== sideChat.runtimeMode) {
       const mode = await setThreadRuntimeMode({
         environmentId: threadRef.environmentId,
@@ -198,22 +203,22 @@ export function useSideChat(input: {
     modelSelection?: ModelSelection,
   ): Promise<ThreadId[]> => {
     const { threadRef } = input;
-    if (!threadRef || pendingRef.current) return [];
+    if (!threadRef) return [];
+    if (pendingRef.current) {
+      input.onError(m(msg("A side chat is still starting. Try again in a moment.")));
+      return [];
+    }
     pendingRef.current = true;
     const started: ThreadId[] = [];
     try {
       for (const { title, message } of sideChats) {
         // Each is a new fork: the unconfirmed-fork slot only resumes a single `/side` start.
-        const threadId = await start(
-          threadRef,
-          message,
-          {
-            title,
-            focus: started.length === 0,
-            ...(modelSelection === undefined ? {} : { modelSelection }),
-          },
-          false,
-        );
+        const threadId = await start(threadRef, message, {
+          title,
+          focus: started.length === 0,
+          reuseUnconfirmed: false,
+          ...(modelSelection === undefined ? {} : { modelSelection }),
+        });
         if (threadId !== null) started.push(threadId);
       }
     } finally {

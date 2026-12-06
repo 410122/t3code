@@ -22643,5 +22643,6 @@
   "20a918166847123a": "Modellen som sidochattarna startar med. Att följa huvudtråden använder modellen som valts i dess skrivfält.",
   "600f3309ff332718": "Leverantören är inte tillgänglig i den här miljön. Sidochattar använder huvudtrådens modell.",
   "607b901b165f0edd": "Följ huvudtråden",
-  "8415c1dc0b258a4c": "Fast modell"
+  "8415c1dc0b258a4c": "Fast modell",
+  "50545a6b155c42e8": "En sidochatt startar fortfarande. Försök igen om en stund."
 }

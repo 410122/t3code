@@ -22498,5 +22498,6 @@
   "20a918166847123a": "Model the side chats start on. Following the main thread uses the model chosen in its composer.",
   "600f3309ff332718": "This provider is not available on this environment. Side chats use the main thread's model.",
   "607b901b165f0edd": "Follow main thread",
-  "8415c1dc0b258a4c": "Fixed model"
+  "8415c1dc0b258a4c": "Fixed model",
+  "50545a6b155c42e8": "A side chat is still starting. Try again in a moment."
 }

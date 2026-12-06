@@ -22899,5 +22899,6 @@
   "20a918166847123a": "Modèle avec lequel démarrent les discussions annexes. Suivre le fil principal utilise le modèle choisi dans son éditeur.",
   "600f3309ff332718": "Ce fournisseur n’est pas disponible dans cet environnement. Les discussions annexes utilisent le modèle du fil principal.",
   "607b901b165f0edd": "Suivre le fil principal",
-  "8415c1dc0b258a4c": "Modèle fixe"
+  "8415c1dc0b258a4c": "Modèle fixe",
+  "50545a6b155c42e8": "Une discussion annexe est encore en cours de démarrage. Réessayez dans un instant."
 }

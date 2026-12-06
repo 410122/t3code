@@ -24425,5 +24425,6 @@
   "20a918166847123a": "Model, na którym startują czaty boczne. Podążanie za głównym wątkiem używa modelu wybranego w jego polu wiadomości.",
   "600f3309ff332718": "Ten dostawca nie jest dostępny w tym środowisku. Czaty boczne używają modelu głównego wątku.",
   "607b901b165f0edd": "Podążaj za głównym wątkiem",
-  "8415c1dc0b258a4c": "Stały model"
+  "8415c1dc0b258a4c": "Stały model",
+  "50545a6b155c42e8": "Czat boczny wciąż się uruchamia. Spróbuj ponownie za chwilę."
 }

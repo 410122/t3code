@@ -1,6 +1,6 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
+import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
@@ -14,6 +14,7 @@ import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOver
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
 import { configuredHostedAppUrl } from "../hostedPairing";
+import { getCustomModelOptionsByInstance } from "../modelSelection";
 import {
   announcedRun,
   isDetailBehindShell,
@@ -352,7 +353,7 @@ import { useSideChat } from "./chat/useSideChat";
 import {
   planExplainSideChats,
   resolveExplainModel,
-  type SkippedExplainPreset,
+  skippedExplainPresetMessage,
 } from "./chat/sideChatExplain.logic";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -563,19 +564,6 @@ function createPromptHistoryReader(input: {
           : null,
     };
   };
-}
-
-function skippedExplainPresetMessage({ presetName, skill }: SkippedExplainPreset): string {
-  if (skill === "") {
-    return presetName === ""
-      ? m(msg("Skipped a skill preset with no skill. Choose one in Settings → Threads."))
-      : m(
-          msg`Skipped ${{ preset: presetName }}: it has no skill. Choose one in Settings → Threads.`,
-        );
-  }
-  return m(
-    msg`Skipped ${{ preset: presetName || skill }}: this model has no enabled skill named ${{ skill }}.`,
-  );
 }
 
 export default function ChatView(props: ChatViewProps) {
@@ -3248,11 +3236,21 @@ export default function ChatView(props: ChatViewProps) {
       toastManager.add({ type: "warning", title: sideChatDisabledReason });
       return;
     }
+    // Before the composer mounts, its model is unknown, so skill presets cannot be checked.
+    const composer = composerRef.current;
+    if (!composer) {
+      toastManager.add({
+        type: "warning",
+        title: gt`Side chats are not ready yet. Try again in a moment.`,
+      });
+      return;
+    }
     const explainSettings = getClientSettings().sideChatExplain;
     const { selection, provider, fixedUnavailable } = resolveExplainModel({
       settings: explainSettings,
-      composerSelection: composerRef.current?.getSendContext().selectedModelSelection,
+      composerSelection: composer.getSendContext().selectedModelSelection,
       providers: providerStatuses,
+      modelOptions: getCustomModelOptionsByInstance(settings, providerStatuses),
     });
     if (fixedUnavailable) {
       toastManager.add({

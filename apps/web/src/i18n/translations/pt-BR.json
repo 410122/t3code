@@ -22804,5 +22804,6 @@
   "20a918166847123a": "Modelo em que os chats paralelos começam. Seguir a thread principal usa o modelo escolhido no campo de mensagem dela.",
   "600f3309ff332718": "Este provedor não está disponível neste ambiente. Os chats paralelos usam o modelo da thread principal.",
   "607b901b165f0edd": "Seguir thread principal",
-  "8415c1dc0b258a4c": "Modelo fixo"
+  "8415c1dc0b258a4c": "Modelo fixo",
+  "50545a6b155c42e8": "Um chat paralelo ainda está começando. Tente novamente em instantes."
 }

@@ -22856,5 +22856,6 @@
   "20a918166847123a": "Modell, mit dem die Nebenchats starten. Beim Folgen des Hauptthreads wird das im Eingabefeld gewählte Modell genutzt.",
   "600f3309ff332718": "Dieser Anbieter ist in dieser Umgebung nicht verfügbar. Nebenchats nutzen das Modell des Hauptthreads.",
   "607b901b165f0edd": "Hauptthread folgen",
-  "8415c1dc0b258a4c": "Festes Modell"
+  "8415c1dc0b258a4c": "Festes Modell",
+  "50545a6b155c42e8": "Ein Nebenchat startet noch. Versuche es gleich noch einmal."
 }
