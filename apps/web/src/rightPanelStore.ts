@@ -205,7 +205,8 @@ interface RightPanelStoreState {
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
-  openThread: (ref: ScopedThreadRef, threadId: ThreadId) => void;
+  /** `activate: false` adds the tab without switching to it. */
+  openThread: (ref: ScopedThreadRef, threadId: ThreadId, activate?: boolean) => void;
   openLinkedThread: (ref: ScopedThreadRef, target: LinkedThreadTarget) => void;
   /** Records the title the linked environment gave, so the tab and a reopened one show it. */
   setLinkedThreadTitle: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
@@ -990,12 +991,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             );
           }),
         ),
-      openThread: (ref, threadId) =>
+      openThread: (ref, threadId, activate = true) =>
         set((state) =>
           rightPanelHostRef(ref).threadId === threadId
             ? state
             : userAction(state, scopedThreadKey(ref), (current) =>
-                upsertSurface(current, threadSurface(threadId)),
+                upsertSurface(current, threadSurface(threadId), activate),
               ),
         ),
       openLinkedThread: (ref, target) =>
