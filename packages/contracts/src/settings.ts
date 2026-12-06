@@ -402,6 +402,30 @@ export const VoiceMicrophoneEntry = Schema.Union([
 ]);
 export type VoiceMicrophoneEntry = typeof VoiceMicrophoneEntry.Type;
 
+// A skill preset stores only the skill name, so one name works under every provider.
+export const ExplainPreset = Schema.Struct({
+  id: Schema.String,
+  enabled: Schema.Boolean,
+  name: Schema.String,
+  kind: Schema.Literals(["skill", "prompt"]),
+  skill: Schema.String,
+  prompt: Schema.String,
+});
+export type ExplainPreset = typeof ExplainPreset.Type;
+
+export const SideChatExplainSettings = Schema.Struct({
+  modelMode: Schema.Literals(["follow", "fixed"]),
+  // Read only when modelMode is "fixed".
+  modelSelection: Schema.NullOr(ModelSelection),
+  presets: Schema.Array(ExplainPreset),
+});
+export type SideChatExplainSettings = typeof SideChatExplainSettings.Type;
+const DEFAULT_SIDE_CHAT_EXPLAIN_SETTINGS: SideChatExplainSettings = {
+  modelMode: "follow",
+  modelSelection: null,
+  presets: [],
+};
+
 /**
  * Where this device sends microphone audio. A cloud grant names the forwarding environment and
  * the provider; an OpenRouter grant also names the exact model, since OpenRouter has no default.
@@ -638,6 +662,9 @@ export const ClientSettingsSchema = Schema.Struct({
   // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
   // KaTeX out of the render path entirely.
   mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  sideChatExplain: SideChatExplainSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDE_CHAT_EXPLAIN_SETTINGS)),
+  ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
@@ -2272,5 +2299,6 @@ export const ClientSettingsPatch = Schema.Struct({
   snapShotAnimations: Schema.optionalKey(Schema.Boolean),
   wordWrap: Schema.optionalKey(Schema.Boolean),
   mathRenderingEnabled: Schema.optionalKey(Schema.Boolean),
+  sideChatExplain: Schema.optionalKey(SideChatExplainSettings),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

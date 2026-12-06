@@ -22816,5 +22816,20 @@
         "other": [["count"], " Forks ausgeblendet"]
       }
     ]
-  ]
+  ],
+  "5c2b2995282e1dd0": "Erklär-Vorlagen",
+  "7e7b781736290459": "erklären nebenchat auswahl zitat prompt vorlagen explain side chat",
+  "d00655e4ba4bb8de": "Markiere Text in einer Antwort des Assistenten und wähle dann „Im Nebenchat erklären“, um für jede aktivierte Vorlage einen Nebenchat zu öffnen. Jeder Nebenchat beginnt mit der Unterhaltung dieses Threads.",
+  "949d9690b224e27c": "Jede Vorlage sendet ihren Prompt, gefolgt von der Auswahl, in einem nach ihr benannten Nebenchat. Ist keine Vorlage aktiviert, bittet ein Nebenchat darum, die Auswahl zu erklären.",
+  "7180b5d63554f9de": "Erklär-Vorlagen in Nebenchat-Reihenfolge",
+  "5f61fcd6cc373234": ["Erklär-Vorlage ", ["number"]],
+  "53c8399aefddae78": "Name der Vorlage",
+  "5af16e0db0de4db5": "Name, wird als Titel des Nebenchats angezeigt",
+  "5fdd30631653d1c8": "Prompt der Vorlage",
+  "37a3112248d6f484": "Was zur Auswahl gefragt werden soll. Leer bittet um eine Erklärung.",
+  "f4fcbd0b310c3622": ["Vorlage ", ["number"], " verwenden"],
+  "afe743bdb12e2b56": ["Vorlage ", ["number"], " nach oben verschieben"],
+  "938071730fb39b40": ["Vorlage ", ["number"], " nach unten verschieben"],
+  "8900e5dd779fabcd": ["Vorlage ", ["number"], " löschen"],
+  "8cecfc6b8aac0e94": "Prompt-Vorlage hinzufügen"
 }

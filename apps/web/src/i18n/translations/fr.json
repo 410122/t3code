@@ -22859,5 +22859,20 @@
         "other": [["count"], " forks masqués"]
       }
     ]
-  ]
+  ],
+  "5c2b2995282e1dd0": "Modèles d’explication",
+  "7e7b781736290459": "expliquer discussion annexe sélection citation prompt modèles explain side chat",
+  "d00655e4ba4bb8de": "Sélectionnez du texte dans une réponse de l’assistant, puis choisissez Expliquer dans une discussion annexe pour ouvrir une discussion annexe par modèle activé. Chacune part de la conversation de ce fil.",
+  "949d9690b224e27c": "Chaque modèle envoie son prompt suivi de la sélection, dans une discussion annexe qui porte son nom. Si aucun modèle n’est activé, une discussion annexe demande d’expliquer la sélection.",
+  "7180b5d63554f9de": "Modèles d’explication, dans l’ordre des discussions annexes",
+  "5f61fcd6cc373234": ["Modèle d’explication ", ["number"]],
+  "53c8399aefddae78": "Nom du modèle",
+  "5af16e0db0de4db5": "Nom, affiché comme titre de la discussion annexe",
+  "5fdd30631653d1c8": "Prompt du modèle",
+  "37a3112248d6f484": "Ce qu’il faut demander sur la sélection. Vide demande de l’expliquer.",
+  "f4fcbd0b310c3622": ["Utiliser le modèle ", ["number"]],
+  "afe743bdb12e2b56": ["Monter le modèle ", ["number"]],
+  "938071730fb39b40": ["Descendre le modèle ", ["number"]],
+  "8900e5dd779fabcd": ["Supprimer le modèle ", ["number"]],
+  "8cecfc6b8aac0e94": "Ajouter un modèle de prompt"
 }

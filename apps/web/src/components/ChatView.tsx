@@ -255,6 +255,7 @@ import {
   shouldShowInstanceBadge,
 } from "../providerInstances";
 import {
+  getClientSettings,
   useClientSettings,
   useClientSettingsHydrated,
   useEnvironmentSettings,
@@ -3230,9 +3231,13 @@ export default function ChatView(props: ChatViewProps) {
       toastManager.add({ type: "warning", title: sideChatDisabledReason });
       return;
     }
+    const modelSelection = composerRef.current?.getSendContext().selectedModelSelection;
+    const provider = providerStatuses.find(
+      (status) => status.instanceId === modelSelection?.instanceId,
+    );
     const { sideChats } = planExplainSideChats({
-      presets: [],
-      skills: [],
+      presets: getClientSettings().sideChatExplain.presets,
+      skills: provider ? resolveProviderSkillsForCwd(provider, gitCwd) : [],
       quote: serializeAssistantCitation(citation),
     });
     void sideChat.openMany(

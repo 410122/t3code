@@ -1024,6 +1024,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
   },
   {
+    id: "side-chat-explain-presets",
+    title: msg("Explain presets"),
+    to: "/settings/threads",
+    searchTerms: [msg("explain in side chat selection quote prompt presets")],
+    scope: "environment-defaults",
+  },
+  {
     id: "app-version",
     title: msg("Version"),
     to: "/settings/about",

@@ -22748,5 +22748,20 @@
         "other": [["count"], " bifurcaciones ocultas"]
       }
     ]
-  ]
+  ],
+  "5c2b2995282e1dd0": "Plantillas de explicación",
+  "7e7b781736290459": "explicar chat lateral selección cita prompt plantillas explain side chat",
+  "d00655e4ba4bb8de": "Selecciona texto en una respuesta del asistente y elige Explicar en chat lateral para abrir un chat lateral por cada plantilla activada. Cada chat lateral parte de la conversación de este hilo.",
+  "949d9690b224e27c": "Cada plantilla envía su prompt seguido de la selección, en un chat lateral con su nombre. Si no hay ninguna activada, un chat lateral pide explicar la selección.",
+  "7180b5d63554f9de": "Plantillas de explicación, en el orden de los chats laterales",
+  "5f61fcd6cc373234": ["Plantilla de explicación ", ["number"]],
+  "53c8399aefddae78": "Nombre de la plantilla",
+  "5af16e0db0de4db5": "Nombre, se muestra como título del chat lateral",
+  "5fdd30631653d1c8": "Prompt de la plantilla",
+  "37a3112248d6f484": "Qué preguntar sobre la selección. Si está vacío, pide explicarla.",
+  "f4fcbd0b310c3622": ["Usar plantilla ", ["number"]],
+  "afe743bdb12e2b56": ["Subir plantilla ", ["number"]],
+  "938071730fb39b40": ["Bajar plantilla ", ["number"]],
+  "8900e5dd779fabcd": ["Eliminar plantilla ", ["number"]],
+  "8cecfc6b8aac0e94": "Añadir plantilla de prompt"
 }

@@ -24383,5 +24383,20 @@
         "other": [["count"], " forków ukrytych"]
       }
     ]
-  ]
+  ],
+  "5c2b2995282e1dd0": "Szablony wyjaśnień",
+  "7e7b781736290459": "wyjaśnij czat boczny zaznaczenie cytat prompt szablony explain side chat",
+  "d00655e4ba4bb8de": "Zaznacz tekst w odpowiedzi asystenta, a następnie wybierz Wyjaśnij w czacie bocznym, aby otworzyć czat boczny dla każdego włączonego szablonu. Każdy czat boczny zaczyna od rozmowy z tego wątku.",
+  "949d9690b224e27c": "Każdy szablon wysyła swój prompt, a po nim zaznaczenie, w czacie bocznym nazwanym jak szablon. Gdy żaden szablon nie jest włączony, jeden czat boczny prosi o wyjaśnienie zaznaczenia.",
+  "7180b5d63554f9de": "Szablony wyjaśnień w kolejności czatów bocznych",
+  "5f61fcd6cc373234": ["Szablon wyjaśnienia ", ["number"]],
+  "53c8399aefddae78": "Nazwa szablonu",
+  "5af16e0db0de4db5": "Nazwa, wyświetlana jako tytuł czatu bocznego",
+  "5fdd30631653d1c8": "Prompt szablonu",
+  "37a3112248d6f484": "O co zapytać w sprawie zaznaczenia. Puste pole prosi o wyjaśnienie.",
+  "f4fcbd0b310c3622": ["Używaj szablonu ", ["number"]],
+  "afe743bdb12e2b56": ["Przesuń szablon ", ["number"], " w górę"],
+  "938071730fb39b40": ["Przesuń szablon ", ["number"], " w dół"],
+  "8900e5dd779fabcd": ["Usuń szablon ", ["number"]],
+  "8cecfc6b8aac0e94": "Dodaj szablon promptu"
 }

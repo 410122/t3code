@@ -22456,5 +22456,20 @@
         "other": [["count"], " forks hidden"]
       }
     ]
-  ]
+  ],
+  "5c2b2995282e1dd0": "Explain presets",
+  "7e7b781736290459": "explain in side chat selection quote prompt presets",
+  "d00655e4ba4bb8de": "Select text in an assistant response, then choose Explain in side chat to open a side chat for each enabled preset. Each side chat starts from this thread's conversation.",
+  "949d9690b224e27c": "Each preset sends its prompt followed by the selection, in a side chat named after it. With no preset enabled, one side chat asks to explain the selection.",
+  "7180b5d63554f9de": "Explain presets, in side chat order",
+  "5f61fcd6cc373234": ["Explain preset ", ["number"]],
+  "53c8399aefddae78": "Preset name",
+  "5af16e0db0de4db5": "Name, shown as the side chat title",
+  "5fdd30631653d1c8": "Preset prompt",
+  "37a3112248d6f484": "What to ask about the selection. Blank asks to explain it.",
+  "f4fcbd0b310c3622": ["Use preset ", ["number"]],
+  "afe743bdb12e2b56": ["Move preset ", ["number"], " up"],
+  "938071730fb39b40": ["Move preset ", ["number"], " down"],
+  "8900e5dd779fabcd": ["Delete preset ", ["number"]],
+  "8cecfc6b8aac0e94": "Add prompt preset"
 }

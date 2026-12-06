@@ -22764,5 +22764,20 @@
         "other": [["count"], " forks ocultos"]
       }
     ]
-  ]
+  ],
+  "5c2b2995282e1dd0": "Predefinições de explicação",
+  "7e7b781736290459": "explicar chat paralelo seleção citação prompt predefinições explain side chat",
+  "d00655e4ba4bb8de": "Selecione um texto em uma resposta do assistente e escolha Explicar no chat paralelo para abrir um chat paralelo para cada predefinição ativada. Cada chat paralelo começa da conversa desta thread.",
+  "949d9690b224e27c": "Cada predefinição envia seu prompt seguido da seleção, em um chat paralelo com o nome dela. Sem nenhuma predefinição ativada, um chat paralelo pede para explicar a seleção.",
+  "7180b5d63554f9de": "Predefinições de explicação, na ordem dos chats paralelos",
+  "5f61fcd6cc373234": ["Predefinição de explicação ", ["number"]],
+  "53c8399aefddae78": "Nome da predefinição",
+  "5af16e0db0de4db5": "Nome, exibido como título do chat paralelo",
+  "5fdd30631653d1c8": "Prompt da predefinição",
+  "37a3112248d6f484": "O que perguntar sobre a seleção. Em branco, pede para explicá-la.",
+  "f4fcbd0b310c3622": ["Usar predefinição ", ["number"]],
+  "afe743bdb12e2b56": ["Mover predefinição ", ["number"], " para cima"],
+  "938071730fb39b40": ["Mover predefinição ", ["number"], " para baixo"],
+  "8900e5dd779fabcd": ["Excluir predefinição ", ["number"]],
+  "8cecfc6b8aac0e94": "Adicionar predefinição de prompt"
 }
