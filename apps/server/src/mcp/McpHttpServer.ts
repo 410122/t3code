@@ -492,6 +492,15 @@ type SnapshotMetadata = {
   readonly [key: string]: unknown;
 };
 
+const isFailedNetworkEntry = (entry: unknown) =>
+  typeof entry !== "object" ||
+  entry === null ||
+  !("failed" in entry) ||
+  entry.failed === true ||
+  !("status" in entry) ||
+  typeof entry.status !== "number" ||
+  entry.status >= 400;
+
 const halveToFloor = (chars: number) =>
   chars > SNAPSHOT_TEXT_FLOOR_CHARS
     ? Math.max(SNAPSHOT_TEXT_FLOOR_CHARS, Math.floor(chars / 2))
@@ -520,12 +529,20 @@ const boundSnapshotMetadata = (metadata: SnapshotMetadata) => {
   ) {
     omitted.push(`url or title after ${MAX_SNAPSHOT_IDENTIFIER_CHARS} characters`);
   }
+  // Successful requests are mostly dev-server module loads; agents need the failures.
+  const failedNetworkEntries = metadata.networkEntries.filter(isFailedNetworkEntry);
+  const succeededCount = metadata.networkEntries.length - failedNetworkEntries.length;
+  if (succeededCount > 0) {
+    omitted.push(
+      `${succeededCount} successful network entries (use preview_evaluate with performance.getEntriesByType("resource"))`,
+    );
+  }
   const bounded = {
     ...withoutTree,
     url: cutText(metadata.url, MAX_SNAPSHOT_IDENTIFIER_CHARS),
     title: cutText(metadata.title, MAX_SNAPSHOT_IDENTIFIER_CHARS),
     consoleEntries: tail(metadata.consoleEntries, "console entries"),
-    networkEntries: tail(metadata.networkEntries, "network entries"),
+    networkEntries: tail(failedNetworkEntries, "failed network entries"),
     actionTimeline: tail(metadata.actionTimeline, "action timeline entries"),
   };
 

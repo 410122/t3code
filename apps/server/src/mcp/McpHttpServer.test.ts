@@ -614,6 +614,29 @@ it.effect("keeps the snapshot text under the agent's output ceiling", () =>
           text: `entry ${i}`,
           timestamp: "t",
         })),
+        networkEntries: [
+          ...Array.from({ length: 30 }, (_, i) => ({
+            url: `http://example.test/src/module-${i}.ts`,
+            method: "GET",
+            status: 200,
+            failed: false,
+            timestamp: "t",
+          })),
+          {
+            url: "http://example.test/api/save",
+            method: "POST",
+            status: 500,
+            failed: false,
+            timestamp: "t",
+          },
+          {
+            url: "http://example.test/ws",
+            method: "GET",
+            status: null,
+            failed: true,
+            timestamp: "t",
+          },
+        ],
       };
       yield* serveSnapshots("mcp-bounded-client", oversized);
 
@@ -633,11 +656,17 @@ it.effect("keeps the snapshot text under the agent's output ceiling", () =>
         readonly accessibilityTree?: unknown;
         readonly visibleText: string;
         readonly consoleEntries: ReadonlyArray<{ readonly text: string }>;
+        readonly networkEntries: ReadonlyArray<{ readonly url: string }>;
       };
       expect(parsed.accessibilityTree).toBeUndefined();
       expect(parsed.visibleText.length).toBeLessThanOrEqual(8_001);
       expect(parsed.consoleEntries).toHaveLength(40);
       expect(parsed.consoleEntries[0]?.text).toBe("entry 60");
+      expect(parsed.networkEntries.map((entry) => entry.url)).toEqual([
+        "http://example.test/api/save",
+        "http://example.test/ws",
+      ]);
+      expect(notice?.type === "text" ? notice.text : "").toContain("30 successful network entries");
       expect(notice?.type === "text" ? notice.text : "").toContain("accessibilityTree");
       expect(notice?.type === "text" ? notice.text : "").toContain("60 older console entries");
       expect(snapshot.structuredContent).toEqual({
