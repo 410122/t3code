@@ -205,15 +205,23 @@ describe("collapsing forks", () => {
     expect(reveal(null)).toEqual(["parent@0 >"]);
   });
 
-  it("keeps a revealed parent's stored collapse, so its chevron can still expand it", () => {
+  it("marks every ancestor of the revealed thread, collapsed or not", () => {
     const rows = nestThreadListSection(
-      [thread("parent"), thread("fork", { forkOf: "parent" }), thread("other")],
-      { collapsedParentKeys: [key("parent")], revealThreadKey: key("fork") },
+      [
+        thread("parent"),
+        thread("fork", { forkOf: "parent" }),
+        thread("fork-of-fork", { forkOf: "fork" }),
+        thread("other"),
+        thread("other-fork", { forkOf: "other" }),
+      ],
+      { collapsedParentKeys: [key("parent")], revealThreadKey: key("fork-of-fork") },
     );
-    expect(rows.map((row) => `${row.thread.id}:${row.expanded}/${row.storedCollapsed}`)).toEqual([
+    expect(rows.map((row) => `${row.thread.id}:${row.expanded}/${row.revealing}`)).toEqual([
       "parent:true/true",
-      "fork:true/false",
+      "fork:true/true",
+      "fork-of-fork:true/false",
       "other:true/false",
+      "other-fork:true/false",
     ]);
   });
 

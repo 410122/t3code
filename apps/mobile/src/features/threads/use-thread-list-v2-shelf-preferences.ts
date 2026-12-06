@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useState } from "react";
 import { AsyncResult } from "effect/reactivity";
 import { toggleCollapsedKey } from "@t3tools/client-runtime/state/thread-nesting";
 
@@ -6,6 +7,20 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { useAtomCommand } from "../../state/use-atom-command";
 
 const NO_COLLAPSED_FORK_PARENTS: readonly string[] = [];
+
+/** Collapsing a group that holds the open thread hides it until the selection changes. */
+export function useForkRevealDismissal(selectedThreadKey: string | null) {
+  const [reveal, setReveal] = useState({ selectedKey: selectedThreadKey, dismissed: false });
+  if (reveal.selectedKey !== selectedThreadKey) {
+    setReveal({ selectedKey: selectedThreadKey, dismissed: false });
+  }
+  return {
+    revealThreadKey:
+      reveal.dismissed && reveal.selectedKey === selectedThreadKey ? null : selectedThreadKey,
+    // Independent of the selection, so rows keep the same toggle handler across navigation.
+    dismissReveal: () => setReveal((current) => ({ ...current, dismissed: true })),
+  };
+}
 
 export function useThreadListV2ShelfPreferences() {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);

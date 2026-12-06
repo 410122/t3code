@@ -88,6 +88,7 @@ export function useThreadListV2(input: {
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
+  readonly revealThreadKey: string | null;
   readonly collapsedForkParentKeys: readonly string[];
 }) {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
@@ -187,6 +188,7 @@ export function useThreadListV2(input: {
         snoozedShelfExpanded: input.snoozedShelfExpanded,
         settledShelfExpanded: input.settledShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
+        revealThreadKey: input.revealThreadKey,
         collapsedForkParentKeys: input.collapsedForkParentKeys,
         isListedSettled: isListed,
         unloadedSettledCount: unloadedCount(
@@ -222,6 +224,7 @@ export function useThreadListV2(input: {
       input.snoozedShelfExpanded,
       input.settledShelfExpanded,
       input.selectedThreadKey,
+      input.revealThreadKey,
       input.collapsedForkParentKeys,
       isListed,
       unloadedCount,

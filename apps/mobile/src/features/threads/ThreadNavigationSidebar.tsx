@@ -31,7 +31,10 @@ import { useBarInset } from "../../components/ui/useBarInset";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useProjects } from "../../state/entities";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
-import { useThreadListV2ShelfPreferences } from "./use-thread-list-v2-shelf-preferences";
+import {
+  useForkRevealDismissal,
+  useThreadListV2ShelfPreferences,
+} from "./use-thread-list-v2-shelf-preferences";
 import { useThreadListNow } from "./use-thread-list-now";
 import { usePendingThreadOrder } from "../../state/thread-order";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
@@ -295,8 +298,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     collapsedForkParentKeys,
     setForkGroupCollapsed,
   } = useThreadListV2ShelfPreferences();
-  const toggleForks = (thread: EnvironmentThreadShell, collapse: boolean) =>
+  const { revealThreadKey, dismissReveal } = useForkRevealDismissal(selectedThreadKey);
+  const toggleForks = (thread: EnvironmentThreadShell, collapse: boolean, revealing: boolean) => {
     setForkGroupCollapsed(scopedThreadKey(thread.environmentId, thread.id), collapse);
+    if (collapse && revealing) dismissReveal();
+  };
   const now = useThreadListNow(threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
@@ -346,6 +352,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+    revealThreadKey,
     collapsedForkParentKeys,
   });
   const baseListItems: readonly Exclude<SidebarListItem, ThreadListV2ShelfSpacerItem>[] =

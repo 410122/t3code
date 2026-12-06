@@ -501,6 +501,7 @@ function useSidebarThreads(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
+  readonly revealThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
@@ -516,6 +517,7 @@ function useSidebarThreads(input: {
     threads,
     delegatedUnderParent,
     routeRowThreadKey,
+    revealThreadKey,
     departingThreadKey,
     folderGroups,
     keepEmptyFolders: keepEmpty,
@@ -579,7 +581,7 @@ function useSidebarThreads(input: {
   // The open thread's collapsed ancestors render expanded, so the sidebar can highlight it.
   const nesting = {
     collapsedParentKeys: collapsedForkParentKeys,
-    revealThreadKey: routeRowThreadKey,
+    revealThreadKey,
   };
   const manualNesting = { ...nesting, ordering: "manual" as const };
   // Active is order-keyed unless the Working shelf or project folders sort it by time.
@@ -1285,6 +1287,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeThreadRef === null
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads));
+  // Collapsing a group that holds the open thread hides it until the route changes.
+  const [reveal, setReveal] = useState({ routeKey: routeRowThreadKey, dismissed: false });
+  if (reveal.routeKey !== routeRowThreadKey) {
+    setReveal({ routeKey: routeRowThreadKey, dismissed: false });
+  }
+  const revealThreadKey =
+    reveal.dismissed && reveal.routeKey === routeRowThreadKey ? null : routeRowThreadKey;
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
@@ -1552,6 +1561,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threads: listedThreads,
     delegatedUnderParent,
     routeRowThreadKey,
+    revealThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
       ? scopedProjectGroups.length === 0
@@ -2191,8 +2201,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     })();
   };
   const setForkGroupCollapsed = useUiStateStore((store) => store.setForkGroupCollapsed);
-  const toggleForks = (threadRef: ScopedThreadRef, collapsed: boolean) =>
+  const toggleForks = (threadRef: ScopedThreadRef, collapsed: boolean, revealing: boolean) => {
     setForkGroupCollapsed(scopedThreadKey(threadRef), collapsed);
+    if (collapsed && revealing) setReveal((current) => ({ ...current, dismissed: true }));
+  };
   const attemptUnpin = (threadRef: ScopedThreadRef) => {
     void (async () => {
       const result = await confirmAndUnpinThread(threadRef);
@@ -2364,7 +2376,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         activeThreads,
         workingShelfEnabled,
         collapsedParentKeys: collapsedForkParentKeys,
-        revealThreadKey: routeRowThreadKey,
+        revealThreadKey,
         settledGroupLimit: settledVisibleCount,
       });
   const sidebarSortingStrategy = createSidebarSortingStrategy({
@@ -3867,10 +3879,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           forkDepth={nestingRow?.depth}
-                          forksExpanded={
-                            nestingRow?.hasForks ? !nestingRow.storedCollapsed : undefined
-                          }
+                          forksExpanded={nestingRow?.hasForks ? nestingRow.expanded : undefined}
                           hiddenForks={nestingRow?.hiddenForks}
+                          forksRevealing={nestingRow?.revealing}
                           onToggleForks={toggleForks}
                           layout={rowLayout}
                           navigationParent={

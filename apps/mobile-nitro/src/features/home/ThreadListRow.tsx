@@ -222,6 +222,8 @@ export interface ThreadRowContext {
   readonly searchQuery: string;
   readonly rowLayout: SidebarRowLayout;
   readonly selected: boolean;
+  /** Stops revealing the open thread, after the user collapsed the group holding it. */
+  readonly dismissReveal: () => void;
 }
 
 function threadRowContextsEqual(left: ThreadRowContext, right: ThreadRowContext) {
@@ -430,8 +432,11 @@ function ThreadListRowView(props: ThreadRowData) {
   const { thread, variant, nesting } = item.item;
   const snoozedRow = item.item.snoozed;
   const forkDepth = nesting?.depth ?? 0;
-  // The chevron shows the stored choice, so it still expands a group the open thread revealed.
-  const forksExpanded = nesting?.hasForks === true && !nesting.storedCollapsed;
+  const forksExpanded = nesting?.hasForks === true && nesting.expanded;
+  const toggleForks = () => {
+    Actions.setForksCollapsed(thread, forksExpanded);
+    if (forksExpanded && nesting?.revealing === true) context.dismissReveal();
+  };
   const forkSummary =
     nesting === undefined || nesting.hiddenForks.length === 0 ? null : (
       <HiddenForksSummary forks={nesting.hiddenForks} />
@@ -526,7 +531,7 @@ function ThreadListRowView(props: ThreadRowData) {
         copyText(thread.id);
         return;
       case "toggle-forks":
-        if (nesting !== undefined) Actions.setForksCollapsed(thread, forksExpanded);
+        if (nesting !== undefined) toggleForks();
         return;
       case "settle":
         return Actions.settleThread(thread);
@@ -1144,7 +1149,7 @@ function ThreadListRowView(props: ThreadRowData) {
           {body}
           {nesting.hasForks ? (
             <Pressable
-              onPress={() => Actions.setForksCollapsed(thread, forksExpanded)}
+              onPress={toggleForks}
               layout={
                 (variant === "card" ? CARD_FORK_TOGGLE_LAYOUTS : SLIM_FORK_TOGGLE_LAYOUTS)[
                   forkDepth

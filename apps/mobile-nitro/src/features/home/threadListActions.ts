@@ -260,7 +260,7 @@ function offerUndo(
   });
 }
 
-/** Collapse state is per device; the open thread's ancestors still render expanded. */
+/** Collapse state is per device. */
 export function setForksCollapsed(thread: Thread, collapsed: boolean) {
   const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
   const keys = readPreferences().threadListCollapsedForkParents;

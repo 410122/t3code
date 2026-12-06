@@ -98,7 +98,10 @@ import {
   useThreadListShelfAnchor,
   type ThreadListV2ShelfSpacerItem,
 } from "../threads/thread-list-shelf-anchor";
-import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
+import {
+  useForkRevealDismissal,
+  useThreadListV2ShelfPreferences,
+} from "../threads/use-thread-list-v2-shelf-preferences";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
@@ -436,8 +439,11 @@ export function HomeScreen(props: HomeScreenProps) {
     collapsedForkParentKeys,
     setForkGroupCollapsed,
   } = useThreadListV2ShelfPreferences();
-  const toggleForks = (thread: EnvironmentThreadShell, collapse: boolean) =>
+  const { revealThreadKey, dismissReveal } = useForkRevealDismissal(selectedThreadKey);
+  const toggleForks = (thread: EnvironmentThreadShell, collapse: boolean, revealing: boolean) => {
     setForkGroupCollapsed(scopedThreadKey(thread.environmentId, thread.id), collapse);
+    if (collapse && revealing) dismissReveal();
+  };
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
@@ -487,6 +493,7 @@ export function HomeScreen(props: HomeScreenProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+    revealThreadKey,
     collapsedForkParentKeys,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole

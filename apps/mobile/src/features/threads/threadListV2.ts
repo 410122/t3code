@@ -698,6 +698,8 @@ export function buildThreadListV2Items(input: {
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
+  /** Defaults to the selected thread; null once the user collapsed the group holding it. */
+  readonly revealThreadKey?: string | null;
   /** Scoped keys of parents whose forks the user collapsed on this device. */
   readonly collapsedForkParentKeys?: readonly string[];
   readonly queuedThreadKeys?: ReadonlySet<string>;
@@ -800,7 +802,8 @@ export function buildThreadListV2Items(input: {
     ...(input.collapsedForkParentKeys === undefined
       ? {}
       : { collapsedParentKeys: input.collapsedForkParentKeys }),
-    revealThreadKey: selectedThreadKey,
+    revealThreadKey:
+      input.revealThreadKey === undefined ? selectedThreadKey : input.revealThreadKey,
   };
   const manualNesting = { ...nesting, ordering: "manual" as const };
   const pinnedRows = nestThreadListSection(

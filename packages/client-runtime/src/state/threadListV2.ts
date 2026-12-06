@@ -470,7 +470,7 @@ export const sameThreadListV2Nesting = (
     left.depth === right.depth &&
     left.hasForks === right.hasForks &&
     left.expanded === right.expanded &&
-    left.storedCollapsed === right.storedCollapsed &&
+    left.revealing === right.revealing &&
     left.hiddenForks.length === right.hiddenForks.length &&
     left.hiddenForks.every((fork, index) => fork === right.hiddenForks[index]));
 
@@ -786,16 +786,23 @@ export function buildThreadListV2Items(input: {
   /** Settled threads in scope that are not local (older settled threads not loaded). */
   readonly unloadedSettledCount?: number;
   /**
-   * Lists each fork under its parent when both are in the same section. `selectedThreadKey`'s
-   * collapsed ancestors render expanded. Settled pages then count groups, not threads.
+   * Lists each fork under its parent when both are in the same section. The revealed thread's
+   * collapsed ancestors render expanded; it defaults to `selectedThreadKey`, and is null once the
+   * user collapsed the group holding it. Settled pages then count groups, not threads.
    */
-  readonly forkNesting?: { readonly collapsedParentKeys: readonly string[] };
+  readonly forkNesting?: {
+    readonly collapsedParentKeys: readonly string[];
+    readonly revealThreadKey?: string | null;
+  };
 }): ThreadListV2Layout {
   const now = input.now;
   const nestingByThread = new Map<EnvironmentThreadShell, ThreadListV2Nesting>();
   const nestOptions: ThreadListNestingOptions = {
     collapsedParentKeys: input.forkNesting?.collapsedParentKeys ?? [],
-    revealThreadKey: input.selectedThreadKey ?? null,
+    revealThreadKey:
+      input.forkNesting?.revealThreadKey === undefined
+        ? (input.selectedThreadKey ?? null)
+        : input.forkNesting.revealThreadKey,
   };
   const nest = (
     threads: ReadonlyArray<EnvironmentThreadShell>,

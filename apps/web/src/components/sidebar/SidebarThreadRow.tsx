@@ -824,7 +824,11 @@ type SidebarThreadRowProps = {
   forksExpanded?: boolean | undefined;
   // Every fork a collapsed parent hides, for its count and most urgent status.
   hiddenForks?: readonly SidebarThreadSummary[] | undefined;
-  onToggleForks?: ((threadRef: ScopedThreadRef, collapsed: boolean) => void) | undefined;
+  /** An ancestor of the open thread, so collapsing it must also stop revealing that thread. */
+  forksRevealing?: boolean | undefined;
+  onToggleForks?:
+    | ((threadRef: ScopedThreadRef, collapsed: boolean, revealing: boolean) => void)
+    | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
   variantAction: SidebarSweepAction;
@@ -1214,7 +1218,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         onToggle={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          onToggleForks(threadRef, forksExpanded);
+          onToggleForks(threadRef, forksExpanded, props.forksRevealing === true);
         }}
       />
     );

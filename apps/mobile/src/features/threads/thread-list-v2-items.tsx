@@ -1004,7 +1004,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   /** A sample row in the layout editor: no swipe actions, context menu, or live lookups. */
   readonly preview?: boolean;
   readonly nesting?: ThreadListV2Nesting | undefined;
-  readonly onToggleForks?: (thread: EnvironmentThreadShell, collapse: boolean) => void;
+  readonly onToggleForks?: (
+    thread: EnvironmentThreadShell,
+    collapse: boolean,
+    revealing: boolean,
+  ) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const metrics = useThreadRowMetrics();
@@ -1032,8 +1036,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     onToggleForks,
     nesting,
   } = props;
-  // The chevron shows the stored choice, so it still expands a group the open thread revealed.
-  const forksExpanded = nesting?.hasForks === true ? !nesting.storedCollapsed : null;
+  const forksExpanded = nesting?.hasForks === true ? nesting.expanded : null;
+  const revealing = nesting?.revealing === true;
   const hiddenForks = nesting?.hiddenForks;
   const hiddenForkCount = hiddenForks?.length ?? 0;
   const hiddenForksStatus = useMemo(
@@ -1042,8 +1046,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   );
   const canToggleForks = forksExpanded !== null && onToggleForks !== undefined;
   const handleToggleForks = useCallback(() => {
-    if (forksExpanded !== null) onToggleForks?.(thread, forksExpanded);
-  }, [forksExpanded, onToggleForks, thread]);
+    if (forksExpanded !== null) onToggleForks?.(thread, forksExpanded, revealing);
+  }, [forksExpanded, onToggleForks, revealing, thread]);
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
   const dormant = useSwipeRowDormant(props.activationKey);

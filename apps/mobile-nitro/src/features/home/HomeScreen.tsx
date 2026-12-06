@@ -309,6 +309,17 @@ function ChatsContent() {
     typeof selectedSplitDetail.params.threadId === "string"
       ? `${selectedSplitDetail.params.environmentId}:${selectedSplitDetail.params.threadId}`
       : null;
+  // Collapsing a group that holds the open thread hides it until the selection changes.
+  const [reveal, setReveal] = useState({ selectedKey: selectedThreadKey, dismissed: false });
+  if (reveal.selectedKey !== selectedThreadKey) {
+    setReveal({ selectedKey: selectedThreadKey, dismissed: false });
+  }
+  const revealThreadKey =
+    reveal.dismissed && reveal.selectedKey === selectedThreadKey ? null : selectedThreadKey;
+  const dismissReveal = useCallback(
+    () => setReveal((current) => ({ ...current, dismissed: true })),
+    [],
+  );
   const shells = useAtomValue(environmentThreadShells.navigationThreadShellsAtom);
   const launching = useAtomValue(launchingChatsAtom);
   const threads = useMemo(() => withLaunchingThreads(shells, launching), [shells, launching]);
@@ -511,7 +522,7 @@ function ChatsContent() {
         snoozedShelfExpanded,
         settledShelfExpanded,
         selectedThreadKey,
-        forkNesting: { collapsedParentKeys: collapsedForkParentKeys },
+        forkNesting: { collapsedParentKeys: collapsedForkParentKeys, revealThreadKey },
       }),
     [
       pendingOrder,
@@ -530,6 +541,7 @@ function ChatsContent() {
       snoozedShelfExpanded,
       settledShelfExpanded,
       selectedThreadKey,
+      revealThreadKey,
       collapsedForkParentKeys,
     ],
   );
@@ -641,6 +653,7 @@ function ChatsContent() {
         searchQuery: rowSearchQuery,
         rowLayout: threadRowLayout,
         selected: selectedThreadKey === `${environmentId}:${thread.id}`,
+        dismissReveal,
       };
     },
     [
@@ -660,6 +673,7 @@ function ChatsContent() {
       rowSearchQuery,
       threadRowLayout,
       selectedThreadKey,
+      dismissReveal,
     ],
   );
   const toggleShelf = useCallback((kind: ShelfKind) => {

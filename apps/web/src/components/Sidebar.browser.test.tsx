@@ -1026,7 +1026,7 @@ describe("sidebar fork groups", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it("expands a group the open thread revealed from its chevron", async () => {
+  it("collapses the group that holds the open thread from its chevron", async () => {
     const initial = useUiStateStore.getState();
     using stack = new DisposableStack();
     stack.defer(() => useUiStateStore.setState(initial, true));
@@ -1035,14 +1035,13 @@ describe("sidebar fork groups", () => {
     await using screen = await openOn(threads[2]!);
 
     await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
-    const expand = screen.getByRole("button", { name: "Expand forks", exact: true });
-    await expect.element(expand).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(expand);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Collapse forks", exact: true }).first(),
+    );
 
-    expect(useUiStateStore.getState().collapsedForkParentKeys).toEqual([]);
-    await expect
-      .element(screen.getByRole("button", { name: "Collapse forks", exact: true }).first())
-      .toHaveAttribute("aria-expanded", "true");
+    await expect.element(screen.getByText("Fork B")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("2 forks hidden")).toBeInTheDocument();
+    expect(useUiStateStore.getState().collapsedForkParentKeys).toEqual([parentKey]);
   });
 
   it("nests forks inside project folders and collapses them there", async () => {

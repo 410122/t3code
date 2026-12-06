@@ -24,10 +24,10 @@ export interface ThreadListRow<T> {
   readonly hasForks: boolean;
   readonly expanded: boolean;
   /**
-   * The user's stored choice, which the chevron shows and toggles. A revealed group renders
-   * expanded while this stays true, so its chevron click clears the stored collapse.
+   * An ancestor of the revealed thread. Collapsing it must also drop the reveal, or the
+   * reveal re-expands the group and the chevron click shows no change.
    */
-  readonly storedCollapsed: boolean;
+  readonly revealing: boolean;
   /** Every descendant a collapsed parent hides; empty while expanded. */
   readonly hiddenForks: readonly T[];
 }
@@ -74,8 +74,8 @@ export function nestThreadListSection<T extends NestableThread>(
   options: ThreadListNestingOptions = {},
 ): ReadonlyArray<ThreadListRow<T>> {
   const manual = options.ordering === "manual";
-  const storedCollapsed = new Set(options.collapsedParentKeys);
-  const collapsed = new Set(storedCollapsed);
+  const collapsed = new Set(options.collapsedParentKeys);
+  const revealing = new Set<string>();
   const indexByKey = new Map<string, number>();
   threads.forEach((thread, index) => indexByKey.set(threadKeyOf(thread), index));
   const parentOf = threads.map((thread, index) => {
@@ -117,7 +117,9 @@ export function nestThreadListSection<T extends NestableThread>(
       : threads.findIndex((thread) => threadKeyOf(thread) === options.revealThreadKey);
   if (revealIndex !== -1) {
     for (let ancestor = parentOf[revealIndex]!; ancestor !== -1; ancestor = parentOf[ancestor]!) {
-      collapsed.delete(threadKeyOf(threads[ancestor]!));
+      const ancestorKey = threadKeyOf(threads[ancestor]!);
+      collapsed.delete(ancestorKey);
+      revealing.add(ancestorKey);
     }
   }
 
@@ -140,7 +142,7 @@ export function nestThreadListSection<T extends NestableThread>(
       depth: Math.min(level, THREAD_LIST_MAX_FORK_DEPTH),
       hasForks,
       expanded,
-      storedCollapsed: hasForks && storedCollapsed.has(key),
+      revealing: revealing.has(key),
       hiddenForks: expanded ? NO_FORKS : collectDescendants(index, []),
     });
     if (expanded) for (const child of children[index]!) emit(child, level + 1);
