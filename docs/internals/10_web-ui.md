@@ -55,6 +55,16 @@ acts on the render it started in. A function that a child calls during render, o
 `await`, comes from a module-level factory memoized on its inputs, so its closure keeps only
 those inputs.
 
+## Sidebar drag order
+
+In Pinned, and in Active when it is ordered by order key, a drop gives the dragged row a key
+between the keys of its new neighbours in the rendered order
+([`planSidebarThreadDrop`](../../apps/web/src/components/Sidebar.logic.ts)). When those neighbours'
+keys are out of order, `planPinnedReorder` falls back to re-keying every row, so threads the user
+never dragged get new keys and the change persists. Keep the rendered order of these sections equal
+to their order-key sort, and route any regrouping (such as nesting forks under their parent) through
+the drop plan rather than only the render.
+
 ## React Compiler
 
 The compiler memoizes a component or hook only when it can prove the code follows React's rules.
