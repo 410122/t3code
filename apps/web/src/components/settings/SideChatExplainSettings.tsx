@@ -14,14 +14,21 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { ExplainPreset, SideChatExplainSettings } from "@t3tools/contracts";
+import type { ExplainPreset, ModelSelection, SideChatExplainSettings } from "@t3tools/contracts";
+import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
+import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { cn, randomUUID } from "~/lib/utils";
+import { getCustomModelOptionsByInstance } from "~/modelSelection";
+import { providerInstanceEntriesFor } from "~/providerInstances";
 import { useEnvironmentProviders } from "~/state/environments";
+import { EMPTY_SERVER_PROVIDERS } from "~/state/server";
+import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { explainSkillSuggestions } from "../chat/sideChatExplain.logic";
+import { TraitsPicker } from "../chat/TraitsPicker";
 import {
   getClientSettings,
   isClientSettingsHydrated,
@@ -39,9 +46,14 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
+import { toastManager } from "../ui/toast";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { resolveDefaultModelSettingsPresentation } from "./ProjectDefaultsSettings.logic";
+import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { useSettingsScope } from "./SettingsScopeContext";
+import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
+import { useScopedSettings } from "./useScopedSettings";
 
 /** Builds on the latest saved value, so edits made elsewhere in the section are kept. */
 function updateExplainSettings(
@@ -92,6 +104,7 @@ export function SideChatExplainSettingsSection() {
       title={gt`Explain in side chat`}
       description={gt`Select text in an assistant response, then choose Explain in side chat to open a side chat for each enabled preset. Each side chat starts from this thread's conversation.`}
     >
+      <ExplainModelRow />
       <SettingsRow
         devicePreference
         {...setting("side-chat-explain-presets")}
@@ -116,6 +129,131 @@ export function SideChatExplainSettingsSection() {
         ) : null}
       </SettingsRow>
     </SettingsSection>
+  );
+}
+
+function setExplainModel(modelSelection: ModelSelection) {
+  updateExplainSettings((current) => ({ ...current, modelSelection }));
+}
+
+/** Copies the default-model picker, but saves on this device rather than the environment. */
+function ExplainModelRow() {
+  const gt = useGT();
+  const setting = useSearchableSetting();
+  const navigate = useNavigate();
+  const { environment } = useSettingsScope();
+  const settings = useScopedSettings();
+  const providersByEnvironment = useEnvironmentProviders();
+  const { modelMode, modelSelection } = useClientSettings((client) => client.sideChatExplain);
+  const providers =
+    (environment?.serverConfig
+      ? providersByEnvironment.get(environment.environmentId)
+      : undefined) ?? EMPTY_SERVER_PROVIDERS;
+  const entries = providerInstanceEntriesFor(providers, settings, null);
+  const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
+  const fallbackSelection = resolveDefaultModelSettingsPresentation({
+    entries,
+    providers,
+    settings,
+    projectId: null,
+  }).selection;
+  const selection = modelSelection ?? fallbackSelection;
+  const activeEntry = entries.find((entry) => entry.instanceId === selection?.instanceId);
+  const modelOptions = getCustomModelOptionsByInstance(
+    settings,
+    providers,
+    selection?.instanceId,
+    selection?.model,
+  );
+  const disabledReason = selection
+    ? modelDisabledReason(selection.instanceId, selection.model)
+    : null;
+  const fixed = modelMode === "fixed";
+
+  const setModel = (value: ModelSelection) => {
+    const reason = modelDisabledReason(value.instanceId, value.model);
+    if (reason) {
+      toastManager.add({ type: "error", title: gt`Explain model not saved`, description: reason });
+      return;
+    }
+    setExplainModel(value);
+  };
+
+  return (
+    <SettingsRow
+      devicePreference
+      {...setting("side-chat-explain-model")}
+      description={gt`Model the side chats start on. Following the main thread uses the model chosen in its composer.`}
+      status={
+        fixed && selection && !activeEntry
+          ? gt`This provider is not available on this environment. Side chats use the main thread's model.`
+          : fixed
+            ? disabledReason
+            : null
+      }
+      control={
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <ToggleGroup
+            size="sm"
+            aria-label={gt`Explain model`}
+            value={[modelMode]}
+            onValueChange={(values) => {
+              const mode = values[0];
+              if (mode !== "follow" && mode !== "fixed") return;
+              updateExplainSettings((current) => ({
+                ...current,
+                modelMode: mode,
+                modelSelection: current.modelSelection ?? (mode === "fixed" ? selection : null),
+              }));
+            }}
+          >
+            <Toggle value="follow">
+              <T>Follow main thread</T>
+            </Toggle>
+            <Toggle value="fixed">
+              <T>Fixed model</T>
+            </Toggle>
+          </ToggleGroup>
+          {fixed && selection ? (
+            <>
+              <ProviderModelPicker
+                environmentId={environment?.environmentId ?? null}
+                activeInstanceId={selection.instanceId}
+                model={selection.model}
+                lockedProvider={null}
+                instanceEntries={entries}
+                modelOptionsByInstance={modelOptions}
+                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                getModelDisabledReason={modelDisabledReason}
+                onOpenProviderSetup={(instanceId) => {
+                  if (environment)
+                    void navigate({
+                      to: "/settings/providers",
+                      search: { environmentId: environment.environmentId, instanceId },
+                    });
+                }}
+                onInstanceModelChange={(instanceId, model) =>
+                  setModel(pickModelSelection(selection, instanceId, model))
+                }
+              />
+              {activeEntry && !disabledReason ? (
+                <TraitsPicker
+                  provider={activeEntry.driverKind}
+                  models={activeEntry.models}
+                  model={selection.model}
+                  modelOptions={selection.options ?? []}
+                  allowPromptInjectedEffort={false}
+                  triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                  onModelOptionsChange={(options) =>
+                    setModel(createModelSelection(selection.instanceId, selection.model, options))
+                  }
+                />
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      }
+    />
   );
 }
 

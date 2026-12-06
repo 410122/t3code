@@ -349,7 +349,11 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
-import { planExplainSideChats, type SkippedExplainPreset } from "./chat/sideChatExplain.logic";
+import {
+  planExplainSideChats,
+  resolveExplainModel,
+  type SkippedExplainPreset,
+} from "./chat/sideChatExplain.logic";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import { useRemoteOpenState } from "~/remoteOpen";
@@ -3244,12 +3248,20 @@ export default function ChatView(props: ChatViewProps) {
       toastManager.add({ type: "warning", title: sideChatDisabledReason });
       return;
     }
-    const modelSelection = composerRef.current?.getSendContext().selectedModelSelection;
-    const provider = providerStatuses.find(
-      (status) => status.instanceId === modelSelection?.instanceId,
-    );
+    const explainSettings = getClientSettings().sideChatExplain;
+    const { selection, provider, fixedUnavailable } = resolveExplainModel({
+      settings: explainSettings,
+      composerSelection: composerRef.current?.getSendContext().selectedModelSelection,
+      providers: providerStatuses,
+    });
+    if (fixedUnavailable) {
+      toastManager.add({
+        type: "warning",
+        title: gt`The explain model is unavailable here, so side chats use this thread's model.`,
+      });
+    }
     const { sideChats, skipped } = planExplainSideChats({
-      presets: getClientSettings().sideChatExplain.presets,
+      presets: explainSettings.presets,
       skills: provider ? resolveProviderSkillsForCwd(provider, gitCwd) : [],
       quote: serializeAssistantCitation(citation),
     });
@@ -3259,6 +3271,7 @@ export default function ChatView(props: ChatViewProps) {
     if (sideChats.length === 0) return;
     void sideChat.openMany(
       sideChats.map(({ title, text }) => ({ title, message: { text, attachments: [] } })),
+      selection,
     );
   });
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);

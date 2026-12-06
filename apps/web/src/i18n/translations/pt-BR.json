@@ -22796,5 +22796,13 @@
   "a3dc2a968b6d7e8a": "Nome da skill, sem o $",
   "a4ded3600a1192b0": "Adicionar predefinição de skill",
   "b818ef003da6f1ae": "Skill",
-  "3c6e7b02cb4c62de": "Prompt"
+  "3c6e7b02cb4c62de": "Prompt",
+  "442090dc61cb8ddd": "O modelo de explicação não está disponível aqui, então os chats paralelos usam o modelo desta thread.",
+  "10832f5eab46e88e": "Modelo de explicação",
+  "48a593b79952eef5": "explicar chat paralelo modelo seguir thread principal fixo provedor esforço",
+  "74ff7aac929bffe1": "Modelo de explicação não salvo",
+  "20a918166847123a": "Modelo em que os chats paralelos começam. Seguir a thread principal usa o modelo escolhido no campo de mensagem dela.",
+  "600f3309ff332718": "Este provedor não está disponível neste ambiente. Os chats paralelos usam o modelo da thread principal.",
+  "607b901b165f0edd": "Seguir thread principal",
+  "8415c1dc0b258a4c": "Modelo fixo"
 }

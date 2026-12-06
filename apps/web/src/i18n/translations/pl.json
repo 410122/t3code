@@ -24417,5 +24417,13 @@
   "a3dc2a968b6d7e8a": "Nazwa umiejętności, bez $",
   "a4ded3600a1192b0": "Dodaj szablon umiejętności",
   "b818ef003da6f1ae": "Umiejętność",
-  "3c6e7b02cb4c62de": "Prompt"
+  "3c6e7b02cb4c62de": "Prompt",
+  "442090dc61cb8ddd": "Model wyjaśnień jest tu niedostępny, więc czaty boczne używają modelu tego wątku.",
+  "10832f5eab46e88e": "Model wyjaśnień",
+  "48a593b79952eef5": "wyjaśnij czat boczny model podążaj za głównym wątkiem stały dostawca wysiłek",
+  "74ff7aac929bffe1": "Nie zapisano modelu wyjaśnień",
+  "20a918166847123a": "Model, na którym startują czaty boczne. Podążanie za głównym wątkiem używa modelu wybranego w jego polu wiadomości.",
+  "600f3309ff332718": "Ten dostawca nie jest dostępny w tym środowisku. Czaty boczne używają modelu głównego wątku.",
+  "607b901b165f0edd": "Podążaj za głównym wątkiem",
+  "8415c1dc0b258a4c": "Stały model"
 }

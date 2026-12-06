@@ -22848,5 +22848,13 @@
   "a3dc2a968b6d7e8a": "Skill-Name, ohne $",
   "a4ded3600a1192b0": "Skill-Vorlage hinzufügen",
   "b818ef003da6f1ae": "Skill",
-  "3c6e7b02cb4c62de": "Prompt"
+  "3c6e7b02cb4c62de": "Prompt",
+  "442090dc61cb8ddd": "Das Erklärmodell ist hier nicht verfügbar, daher nutzen Nebenchats das Modell dieses Threads.",
+  "10832f5eab46e88e": "Erklärmodell",
+  "48a593b79952eef5": "erklären nebenchat modell hauptthread folgen fest anbieter aufwand",
+  "74ff7aac929bffe1": "Erklärmodell nicht gespeichert",
+  "20a918166847123a": "Modell, mit dem die Nebenchats starten. Beim Folgen des Hauptthreads wird das im Eingabefeld gewählte Modell genutzt.",
+  "600f3309ff332718": "Dieser Anbieter ist in dieser Umgebung nicht verfügbar. Nebenchats nutzen das Modell des Hauptthreads.",
+  "607b901b165f0edd": "Hauptthread folgen",
+  "8415c1dc0b258a4c": "Festes Modell"
 }

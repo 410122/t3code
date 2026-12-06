@@ -1024,6 +1024,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
   },
   {
+    id: "side-chat-explain-model",
+    title: msg("Explain model"),
+    to: "/settings/threads",
+    searchTerms: [msg("explain in side chat model follow main thread fixed provider effort")],
+    scope: "environment-defaults",
+  },
+  {
     id: "side-chat-explain-presets",
     title: msg("Explain presets"),
     to: "/settings/threads",

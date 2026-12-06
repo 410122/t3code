@@ -22778,5 +22778,13 @@
   "a3dc2a968b6d7e8a": "Nombre de la skill, sin el $",
   "a4ded3600a1192b0": "Añadir plantilla de skill",
   "b818ef003da6f1ae": "Skill",
-  "3c6e7b02cb4c62de": "Prompt"
+  "3c6e7b02cb4c62de": "Prompt",
+  "442090dc61cb8ddd": "El modelo de explicación no está disponible aquí, así que los chats laterales usan el modelo de este hilo.",
+  "10832f5eab46e88e": "Modelo de explicación",
+  "48a593b79952eef5": "explicar chat lateral modelo seguir hilo principal fijo proveedor esfuerzo",
+  "74ff7aac929bffe1": "No se guardó el modelo de explicación",
+  "20a918166847123a": "Modelo con el que empiezan los chats laterales. Al seguir el hilo principal se usa el modelo elegido en su editor.",
+  "600f3309ff332718": "Este proveedor no está disponible en este entorno. Los chats laterales usan el modelo del hilo principal.",
+  "607b901b165f0edd": "Seguir el hilo principal",
+  "8415c1dc0b258a4c": "Modelo fijo"
 }

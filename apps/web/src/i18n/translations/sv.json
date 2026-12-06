@@ -22635,5 +22635,13 @@
   "a3dc2a968b6d7e8a": "Färdighetens namn, utan $",
   "a4ded3600a1192b0": "Lägg till färdighetsmall",
   "b818ef003da6f1ae": "Färdighet",
-  "3c6e7b02cb4c62de": "Prompt"
+  "3c6e7b02cb4c62de": "Prompt",
+  "442090dc61cb8ddd": "Förklaringsmodellen är inte tillgänglig här, så sidochattar använder den här trådens modell.",
+  "10832f5eab46e88e": "Förklaringsmodell",
+  "48a593b79952eef5": "förklara sidochatt modell följ huvudtråd fast leverantör ansträngning",
+  "74ff7aac929bffe1": "Förklaringsmodellen sparades inte",
+  "20a918166847123a": "Modellen som sidochattarna startar med. Att följa huvudtråden använder modellen som valts i dess skrivfält.",
+  "600f3309ff332718": "Leverantören är inte tillgänglig i den här miljön. Sidochattar använder huvudtrådens modell.",
+  "607b901b165f0edd": "Följ huvudtråden",
+  "8415c1dc0b258a4c": "Fast modell"
 }

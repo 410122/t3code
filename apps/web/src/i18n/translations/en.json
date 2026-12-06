@@ -22490,5 +22490,13 @@
   "a3dc2a968b6d7e8a": "Skill name, without the $",
   "a4ded3600a1192b0": "Add skill preset",
   "b818ef003da6f1ae": "Skill",
-  "3c6e7b02cb4c62de": "Prompt"
+  "3c6e7b02cb4c62de": "Prompt",
+  "442090dc61cb8ddd": "The explain model is unavailable here, so side chats use this thread's model.",
+  "10832f5eab46e88e": "Explain model",
+  "48a593b79952eef5": "explain in side chat model follow main thread fixed provider effort",
+  "74ff7aac929bffe1": "Explain model not saved",
+  "20a918166847123a": "Model the side chats start on. Following the main thread uses the model chosen in its composer.",
+  "600f3309ff332718": "This provider is not available on this environment. Side chats use the main thread's model.",
+  "607b901b165f0edd": "Follow main thread",
+  "8415c1dc0b258a4c": "Fixed model"
 }

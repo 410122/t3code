@@ -22891,5 +22891,13 @@
   "a3dc2a968b6d7e8a": "Nom du skill, sans le $",
   "a4ded3600a1192b0": "Ajouter un modèle de skill",
   "b818ef003da6f1ae": "Skill",
-  "3c6e7b02cb4c62de": "Prompt"
+  "3c6e7b02cb4c62de": "Prompt",
+  "442090dc61cb8ddd": "Le modèle d’explication n’est pas disponible ici, les discussions annexes utilisent donc le modèle de ce fil.",
+  "10832f5eab46e88e": "Modèle d’explication",
+  "48a593b79952eef5": "expliquer discussion annexe modèle suivre fil principal fixe fournisseur effort",
+  "74ff7aac929bffe1": "Modèle d’explication non enregistré",
+  "20a918166847123a": "Modèle avec lequel démarrent les discussions annexes. Suivre le fil principal utilise le modèle choisi dans son éditeur.",
+  "600f3309ff332718": "Ce fournisseur n’est pas disponible dans cet environnement. Les discussions annexes utilisent le modèle du fil principal.",
+  "607b901b165f0edd": "Suivre le fil principal",
+  "8415c1dc0b258a4c": "Modèle fixe"
 }

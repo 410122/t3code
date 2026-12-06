@@ -1,7 +1,12 @@
-import type { ExplainPreset } from "@t3tools/contracts";
+import { type ExplainPreset, ProviderInstanceId } from "@t3tools/contracts";
+import { createModelSelection } from "@t3tools/shared/model";
 import { describe, expect, it } from "vite-plus/test";
 
-import { explainSkillSuggestions, planExplainSideChats } from "./sideChatExplain.logic";
+import {
+  explainSkillSuggestions,
+  planExplainSideChats,
+  resolveExplainModel,
+} from "./sideChatExplain.logic";
 
 const quote = '<assistant_citation message="assistant-1">The cache misses.</assistant_citation>';
 
@@ -168,5 +173,47 @@ describe("explainSkillSuggestions", () => {
       { skills: [skill("draw-diagram"), skill("Teach-Me")] },
     ];
     expect(explainSkillSuggestions(providers)).toEqual(["draw-diagram", "teach-me"]);
+  });
+});
+
+describe("resolveExplainModel", () => {
+  const codex = { instanceId: ProviderInstanceId.make("codex"), enabled: true };
+  const replay = { instanceId: ProviderInstanceId.make("replay"), enabled: true };
+  const composer = createModelSelection(codex.instanceId, "gpt-5.5");
+  const fixed = createModelSelection(replay.instanceId, "replay-1", [
+    { id: "effort", value: "low" },
+  ]);
+
+  it("follows the composer's model unless a fixed model is set", () => {
+    for (const settings of [
+      { modelMode: "follow", modelSelection: fixed },
+      { modelMode: "fixed", modelSelection: null },
+    ] as const) {
+      expect(
+        resolveExplainModel({ settings, composerSelection: composer, providers: [codex, replay] }),
+      ).toEqual({ selection: composer, provider: codex, fixedUnavailable: false });
+    }
+  });
+
+  it("uses the fixed model and its provider, even when the composer uses another", () => {
+    expect(
+      resolveExplainModel({
+        settings: { modelMode: "fixed", modelSelection: fixed },
+        composerSelection: composer,
+        providers: [codex, replay],
+      }),
+    ).toEqual({ selection: fixed, provider: replay, fixedUnavailable: false });
+  });
+
+  it("falls back to the composer's model when the fixed provider is missing or disabled here", () => {
+    for (const providers of [[codex], [codex, { ...replay, enabled: false }]]) {
+      expect(
+        resolveExplainModel({
+          settings: { modelMode: "fixed", modelSelection: fixed },
+          composerSelection: composer,
+          providers,
+        }),
+      ).toEqual({ selection: composer, provider: codex, fixedUnavailable: true });
+    }
   });
 });

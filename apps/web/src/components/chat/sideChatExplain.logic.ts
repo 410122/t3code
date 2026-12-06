@@ -1,4 +1,10 @@
-import type { ExplainPreset, ServerProviderSkill } from "@t3tools/contracts";
+import type {
+  ExplainPreset,
+  ModelSelection,
+  ProviderInstanceId,
+  ServerProviderSkill,
+  SideChatExplainSettings,
+} from "@t3tools/contracts";
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
 
 export type ExplainSideChat = { readonly title: string; readonly text: string };
@@ -73,4 +79,34 @@ export function explainSkillSuggestions(
     if (!byName.has(key)) byName.set(key, skill.name);
   }
   return [...byName.values()].toSorted((left, right) => left.localeCompare(right));
+}
+
+/**
+ * The model explain side chats start on, and the provider whose skills presets are checked
+ * against. A fixed model this environment lacks falls back to the composer's, flagged so the
+ * caller can say so.
+ */
+export function resolveExplainModel<
+  Provider extends { readonly instanceId: ProviderInstanceId; readonly enabled: boolean },
+>(input: {
+  readonly settings: Pick<SideChatExplainSettings, "modelMode" | "modelSelection">;
+  readonly composerSelection: ModelSelection | undefined;
+  readonly providers: readonly Provider[];
+}): {
+  readonly selection: ModelSelection | undefined;
+  readonly provider: Provider | undefined;
+  readonly fixedUnavailable: boolean;
+} {
+  const providerFor = (selection: ModelSelection | undefined) =>
+    input.providers.find((provider) => provider.instanceId === selection?.instanceId);
+  const fixed = input.settings.modelMode === "fixed" ? input.settings.modelSelection : null;
+  if (fixed !== null) {
+    const provider = providerFor(fixed);
+    if (provider?.enabled) return { selection: fixed, provider, fixedUnavailable: false };
+  }
+  return {
+    selection: input.composerSelection,
+    provider: providerFor(input.composerSelection),
+    fixedUnavailable: fixed !== null,
+  };
 }
