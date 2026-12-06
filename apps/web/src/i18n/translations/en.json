@@ -22460,7 +22460,6 @@
   "5c2b2995282e1dd0": "Explain presets",
   "7e7b781736290459": "explain in side chat selection quote prompt presets",
   "d00655e4ba4bb8de": "Select text in an assistant response, then choose Explain in side chat to open a side chat for each enabled preset. Each side chat starts from this thread's conversation.",
-  "949d9690b224e27c": "Each preset sends its prompt followed by the selection, in a side chat named after it. With no preset enabled, one side chat asks to explain the selection.",
   "7180b5d63554f9de": "Explain presets, in side chat order",
   "5f61fcd6cc373234": ["Explain preset ", ["number"]],
   "53c8399aefddae78": "Preset name",
@@ -22471,5 +22470,25 @@
   "afe743bdb12e2b56": ["Move preset ", ["number"], " up"],
   "938071730fb39b40": ["Move preset ", ["number"], " down"],
   "8900e5dd779fabcd": ["Delete preset ", ["number"]],
-  "8cecfc6b8aac0e94": "Add prompt preset"
+  "8cecfc6b8aac0e94": "Add prompt preset",
+  "890f7a6381be86cb": "Skipped a skill preset with no skill. Choose one in Settings → Threads.",
+  "fdfa0986b79e96c4": [
+    "Skipped ",
+    ["preset"],
+    ": it has no skill. Choose one in Settings → Threads."
+  ],
+  "091693b57003f591": [
+    "Skipped ",
+    ["preset"],
+    ": this model has no enabled skill named ",
+    ["skill"],
+    "."
+  ],
+  "32b0be76951e3012": "Each preset runs its skill or sends its prompt on the selection, in a side chat named after it. A skill the model's provider lacks is skipped with a warning. With no preset enabled, one side chat asks to explain the selection.",
+  "36c3a5a51bf1877a": ["Preset ", ["number"], " kind"],
+  "11e84f7819203795": "Preset skill",
+  "a3dc2a968b6d7e8a": "Skill name, without the $",
+  "a4ded3600a1192b0": "Add skill preset",
+  "b818ef003da6f1ae": "Skill",
+  "3c6e7b02cb4c62de": "Prompt"
 }

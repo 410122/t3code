@@ -22768,7 +22768,6 @@
   "5c2b2995282e1dd0": "Predefinições de explicação",
   "7e7b781736290459": "explicar chat paralelo seleção citação prompt predefinições explain side chat",
   "d00655e4ba4bb8de": "Selecione um texto em uma resposta do assistente e escolha Explicar no chat paralelo para abrir um chat paralelo para cada predefinição ativada. Cada chat paralelo começa da conversa desta thread.",
-  "949d9690b224e27c": "Cada predefinição envia seu prompt seguido da seleção, em um chat paralelo com o nome dela. Sem nenhuma predefinição ativada, um chat paralelo pede para explicar a seleção.",
   "7180b5d63554f9de": "Predefinições de explicação, na ordem dos chats paralelos",
   "5f61fcd6cc373234": ["Predefinição de explicação ", ["number"]],
   "53c8399aefddae78": "Nome da predefinição",
@@ -22779,5 +22778,23 @@
   "afe743bdb12e2b56": ["Mover predefinição ", ["number"], " para cima"],
   "938071730fb39b40": ["Mover predefinição ", ["number"], " para baixo"],
   "8900e5dd779fabcd": ["Excluir predefinição ", ["number"]],
-  "8cecfc6b8aac0e94": "Adicionar predefinição de prompt"
+  "8cecfc6b8aac0e94": "Adicionar predefinição de prompt",
+  "890f7a6381be86cb": "Uma predefinição de skill sem skill foi ignorada. Escolha uma em Configurações → Threads.",
+  "fdfa0986b79e96c4": [
+    ["preset"],
+    " ignorada: ela não tem skill. Escolha uma em Configurações → Threads."
+  ],
+  "091693b57003f591": [
+    ["preset"],
+    " ignorada: este modelo não tem uma skill ativada chamada ",
+    ["skill"],
+    "."
+  ],
+  "32b0be76951e3012": "Cada predefinição executa sua skill ou envia seu prompt sobre a seleção, em um chat lateral com o nome dela. Uma skill que o provedor do modelo não tem é ignorada com um aviso. Sem nenhuma predefinição ativada, um chat lateral pede para explicar a seleção.",
+  "36c3a5a51bf1877a": ["Tipo da predefinição ", ["number"]],
+  "11e84f7819203795": "Skill da predefinição",
+  "a3dc2a968b6d7e8a": "Nome da skill, sem o $",
+  "a4ded3600a1192b0": "Adicionar predefinição de skill",
+  "b818ef003da6f1ae": "Skill",
+  "3c6e7b02cb4c62de": "Prompt"
 }

@@ -17,19 +17,29 @@ import { CSS } from "@dnd-kit/utilities";
 import type { ExplainPreset, SideChatExplainSettings } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn, randomUUID } from "~/lib/utils";
+import { useEnvironmentProviders } from "~/state/environments";
+import { explainSkillSuggestions } from "../chat/sideChatExplain.logic";
 import {
   getClientSettings,
   isClientSettingsHydrated,
   updateClientSettings,
   useClientSettings,
 } from "../../hooks/useSettings";
+import {
+  Autocomplete,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteList,
+  AutocompletePopup,
+} from "../ui/autocomplete";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
@@ -52,6 +62,13 @@ function updatePreset(id: string, patch: Partial<ExplainPreset>) {
   );
 }
 
+function addPreset(kind: ExplainPreset["kind"]) {
+  updatePresets((current) => [
+    ...current,
+    { id: randomUUID(), enabled: true, name: "", kind, skill: "", prompt: "" },
+  ]);
+}
+
 function movePreset(id: string, steps: number) {
   updatePresets((presets) => {
     const from = presets.findIndex((preset) => preset.id === id);
@@ -66,6 +83,8 @@ export function SideChatExplainSettingsSection() {
   const gt = useGT();
   const setting = useSearchableSetting();
   const presets = useClientSettings((settings) => settings.sideChatExplain.presets);
+  const providersByEnvironment = useEnvironmentProviders();
+  const skillSuggestions = explainSkillSuggestions([...providersByEnvironment.values()].flat());
 
   return (
     <SettingsSection
@@ -76,33 +95,23 @@ export function SideChatExplainSettingsSection() {
       <SettingsRow
         devicePreference
         {...setting("side-chat-explain-presets")}
-        description={gt`Each preset sends its prompt followed by the selection, in a side chat named after it. With no preset enabled, one side chat asks to explain the selection.`}
+        description={gt`Each preset runs its skill or sends its prompt on the selection, in a side chat named after it. A skill the model's provider lacks is skipped with a warning. With no preset enabled, one side chat asks to explain the selection.`}
         control={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              updatePresets((current) => [
-                ...current,
-                {
-                  id: randomUUID(),
-                  enabled: true,
-                  name: "",
-                  kind: "prompt",
-                  skill: "",
-                  prompt: "",
-                },
-              ])
-            }
-          >
-            <PlusIcon />
-            <T>Add prompt preset</T>
-          </Button>
+          <span className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => addPreset("skill")}>
+              <PlusIcon />
+              <T>Add skill preset</T>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => addPreset("prompt")}>
+              <PlusIcon />
+              <T>Add prompt preset</T>
+            </Button>
+          </span>
         }
       >
         {presets.length > 0 ? (
           <div className="mt-3 pb-2">
-            <ExplainPresetList presets={presets} />
+            <ExplainPresetList presets={presets} skillSuggestions={skillSuggestions} />
           </div>
         ) : null}
       </SettingsRow>
@@ -111,7 +120,10 @@ export function SideChatExplainSettingsSection() {
 }
 
 /** Keyboard users reorder with the step buttons. */
-function ExplainPresetList(props: { readonly presets: readonly ExplainPreset[] }) {
+function ExplainPresetList(props: {
+  readonly presets: readonly ExplainPreset[];
+  readonly skillSuggestions: readonly string[];
+}) {
   const gt = useGT();
   const { presets } = props;
   const ids = presets.map((preset) => preset.id);
@@ -141,6 +153,7 @@ function ExplainPresetList(props: { readonly presets: readonly ExplainPreset[] }
               preset={preset}
               position={index + 1}
               count={presets.length}
+              skillSuggestions={props.skillSuggestions}
             />
           ))}
         </ol>
@@ -153,6 +166,7 @@ function ExplainPresetRow(props: {
   readonly preset: ExplainPreset;
   readonly position: number;
   readonly count: number;
+  readonly skillSuggestions: readonly string[];
 }) {
   const gt = useGT();
   const { preset, position } = props;
@@ -160,6 +174,7 @@ function ExplainPresetRow(props: {
     useSortable({ id: preset.id });
   const nameField = useDraftText(preset.name, (name) => updatePreset(preset.id, { name }));
   const promptField = useDraftText(preset.prompt, (prompt) => updatePreset(preset.id, { prompt }));
+  const skillField = useDraftText(preset.skill, (skill) => updatePreset(preset.id, { skill }));
 
   return (
     <li
@@ -182,21 +197,65 @@ function ExplainPresetRow(props: {
       <div className={cn("flex min-w-0 flex-1 flex-col gap-2", !preset.enabled && "opacity-64")}>
         <div className="flex flex-wrap items-center gap-2">
           <Input
-            {...nameField}
+            {...nameField.inputProps}
             size="sm"
             className="w-full sm:w-56"
             aria-label={gt`Preset name`}
             placeholder={gt`Name, shown as the side chat title`}
           />
+          <ToggleGroup
+            size="sm"
+            aria-label={gt`Preset ${{ number: position }} kind`}
+            value={[preset.kind]}
+            onValueChange={(values) => {
+              const kind = values[0];
+              if (kind === "skill" || kind === "prompt") updatePreset(preset.id, { kind });
+            }}
+          >
+            <Toggle value="skill">
+              <T>Skill</T>
+            </Toggle>
+            <Toggle value="prompt">
+              <T>Prompt</T>
+            </Toggle>
+          </ToggleGroup>
         </div>
         {preset.kind === "prompt" ? (
           <Textarea
-            {...promptField}
+            {...promptField.inputProps}
             size="sm"
             aria-label={gt`Preset prompt`}
             placeholder={gt`What to ask about the selection. Blank asks to explain it.`}
           />
-        ) : null}
+        ) : (
+          <Autocomplete
+            items={props.skillSuggestions}
+            value={skillField.inputProps.value}
+            onValueChange={(skill, details) => {
+              skillField.change(skill);
+              if (details.reason === "item-press") skillField.flush();
+            }}
+            openOnInputClick
+          >
+            <AutocompleteInput
+              size="sm"
+              className="w-full sm:w-72"
+              onBlur={skillField.flush}
+              spellCheck={false}
+              aria-label={gt`Preset skill`}
+              placeholder={gt`Skill name, without the $`}
+            />
+            <AutocompletePopup>
+              <AutocompleteList scrollAreaClassName="max-h-64">
+                {(skill: string) => (
+                  <AutocompleteItem key={skill} value={skill}>
+                    {skill}
+                  </AutocompleteItem>
+                )}
+              </AutocompleteList>
+            </AutocompletePopup>
+          </Autocomplete>
+        )}
       </div>
       <span className="mt-0.5 flex shrink-0 items-center gap-0.5">
         <Switch
@@ -240,9 +299,12 @@ function ExplainPresetRow(props: {
   );
 }
 
+type UnsavedDraft = { readonly text: string; readonly commit: (text: string) => void };
+
 /**
- * Typing stays in a local draft and saves on blur, so each keystroke neither rewrites the
- * client settings nor loses characters to a save echoing back.
+ * Typing stays in a local draft, so each keystroke neither rewrites the client settings nor
+ * loses characters to a save echoing back. The draft saves on blur, on an explicit flush, and
+ * on unmount, since leaving the page or switching the preset's kind may not blur the field.
  */
 function useDraftText(value: string, commit: (value: string) => void) {
   const [draft, setDraft] = useState(value);
@@ -251,12 +313,28 @@ function useDraftText(value: string, commit: (value: string) => void) {
     setSource(value);
     setDraft(value);
   }
+  const unsavedRef = useRef<UnsavedDraft | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves a draft the unmount would drop
+  useEffect(() => () => saveDraft(unsavedRef), []);
+  const change = (text: string) => {
+    setDraft(text);
+    unsavedRef.current = { text, commit };
+  };
+  const flush = () => saveDraft(unsavedRef);
   return {
-    value: draft,
-    onChange: (event: { readonly target: { readonly value: string } }) =>
-      setDraft(event.target.value),
-    onBlur: () => {
-      if (draft !== value) commit(draft);
+    change,
+    flush,
+    inputProps: {
+      value: draft,
+      onChange: (event: { readonly target: { readonly value: string } }) =>
+        change(event.target.value),
+      onBlur: flush,
     },
   };
+}
+
+function saveDraft(unsavedRef: { current: UnsavedDraft | null }) {
+  const unsaved = unsavedRef.current;
+  unsavedRef.current = null;
+  if (unsaved) unsaved.commit(unsaved.text);
 }

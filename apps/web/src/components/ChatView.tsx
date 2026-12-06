@@ -1,6 +1,6 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useGT, useMessages, plural, part as gtPart } from "gt-react";
+import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
@@ -349,7 +349,7 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
-import { planExplainSideChats } from "./chat/sideChatExplain.logic";
+import { planExplainSideChats, type SkippedExplainPreset } from "./chat/sideChatExplain.logic";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import { useRemoteOpenState } from "~/remoteOpen";
@@ -559,6 +559,19 @@ function createPromptHistoryReader(input: {
           : null,
     };
   };
+}
+
+function skippedExplainPresetMessage({ presetName, skill }: SkippedExplainPreset): string {
+  if (skill === "") {
+    return presetName === ""
+      ? m(msg("Skipped a skill preset with no skill. Choose one in Settings → Threads."))
+      : m(
+          msg`Skipped ${{ preset: presetName }}: it has no skill. Choose one in Settings → Threads.`,
+        );
+  }
+  return m(
+    msg`Skipped ${{ preset: presetName || skill }}: this model has no enabled skill named ${{ skill }}.`,
+  );
 }
 
 export default function ChatView(props: ChatViewProps) {
@@ -3235,11 +3248,15 @@ export default function ChatView(props: ChatViewProps) {
     const provider = providerStatuses.find(
       (status) => status.instanceId === modelSelection?.instanceId,
     );
-    const { sideChats } = planExplainSideChats({
+    const { sideChats, skipped } = planExplainSideChats({
       presets: getClientSettings().sideChatExplain.presets,
       skills: provider ? resolveProviderSkillsForCwd(provider, gitCwd) : [],
       quote: serializeAssistantCitation(citation),
     });
+    for (const skip of skipped) {
+      toastManager.add({ type: "warning", title: skippedExplainPresetMessage(skip) });
+    }
+    if (sideChats.length === 0) return;
     void sideChat.openMany(
       sideChats.map(({ title, text }) => ({ title, message: { text, attachments: [] } })),
     );

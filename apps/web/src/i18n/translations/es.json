@@ -22752,7 +22752,6 @@
   "5c2b2995282e1dd0": "Plantillas de explicación",
   "7e7b781736290459": "explicar chat lateral selección cita prompt plantillas explain side chat",
   "d00655e4ba4bb8de": "Selecciona texto en una respuesta del asistente y elige Explicar en chat lateral para abrir un chat lateral por cada plantilla activada. Cada chat lateral parte de la conversación de este hilo.",
-  "949d9690b224e27c": "Cada plantilla envía su prompt seguido de la selección, en un chat lateral con su nombre. Si no hay ninguna activada, un chat lateral pide explicar la selección.",
   "7180b5d63554f9de": "Plantillas de explicación, en el orden de los chats laterales",
   "5f61fcd6cc373234": ["Plantilla de explicación ", ["number"]],
   "53c8399aefddae78": "Nombre de la plantilla",
@@ -22763,5 +22762,21 @@
   "afe743bdb12e2b56": ["Subir plantilla ", ["number"]],
   "938071730fb39b40": ["Bajar plantilla ", ["number"]],
   "8900e5dd779fabcd": ["Eliminar plantilla ", ["number"]],
-  "8cecfc6b8aac0e94": "Añadir plantilla de prompt"
+  "8cecfc6b8aac0e94": "Añadir plantilla de prompt",
+  "890f7a6381be86cb": "Se omitió una plantilla de skill sin skill. Elige una en Ajustes → Hilos.",
+  "fdfa0986b79e96c4": ["Se omitió ", ["preset"], ": no tiene skill. Elige una en Ajustes → Hilos."],
+  "091693b57003f591": [
+    "Se omitió ",
+    ["preset"],
+    ": este modelo no tiene ninguna skill activada llamada ",
+    ["skill"],
+    "."
+  ],
+  "32b0be76951e3012": "Cada plantilla ejecuta su skill o envía su prompt sobre la selección, en un chat lateral con su nombre. Una skill que el proveedor del modelo no tiene se omite con un aviso. Si no hay ninguna activada, un chat lateral pide explicar la selección.",
+  "36c3a5a51bf1877a": ["Tipo de la plantilla ", ["number"]],
+  "11e84f7819203795": "Skill de la plantilla",
+  "a3dc2a968b6d7e8a": "Nombre de la skill, sin el $",
+  "a4ded3600a1192b0": "Añadir plantilla de skill",
+  "b818ef003da6f1ae": "Skill",
+  "3c6e7b02cb4c62de": "Prompt"
 }

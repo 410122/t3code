@@ -22820,7 +22820,6 @@
   "5c2b2995282e1dd0": "Erklär-Vorlagen",
   "7e7b781736290459": "erklären nebenchat auswahl zitat prompt vorlagen explain side chat",
   "d00655e4ba4bb8de": "Markiere Text in einer Antwort des Assistenten und wähle dann „Im Nebenchat erklären“, um für jede aktivierte Vorlage einen Nebenchat zu öffnen. Jeder Nebenchat beginnt mit der Unterhaltung dieses Threads.",
-  "949d9690b224e27c": "Jede Vorlage sendet ihren Prompt, gefolgt von der Auswahl, in einem nach ihr benannten Nebenchat. Ist keine Vorlage aktiviert, bittet ein Nebenchat darum, die Auswahl zu erklären.",
   "7180b5d63554f9de": "Erklär-Vorlagen in Nebenchat-Reihenfolge",
   "5f61fcd6cc373234": ["Erklär-Vorlage ", ["number"]],
   "53c8399aefddae78": "Name der Vorlage",
@@ -22831,5 +22830,23 @@
   "afe743bdb12e2b56": ["Vorlage ", ["number"], " nach oben verschieben"],
   "938071730fb39b40": ["Vorlage ", ["number"], " nach unten verschieben"],
   "8900e5dd779fabcd": ["Vorlage ", ["number"], " löschen"],
-  "8cecfc6b8aac0e94": "Prompt-Vorlage hinzufügen"
+  "8cecfc6b8aac0e94": "Prompt-Vorlage hinzufügen",
+  "890f7a6381be86cb": "Eine Skill-Vorlage ohne Skill wurde übersprungen. Wähle einen unter Einstellungen → Threads.",
+  "fdfa0986b79e96c4": [
+    ["preset"],
+    " übersprungen: Sie hat keinen Skill. Wähle einen unter Einstellungen → Threads."
+  ],
+  "091693b57003f591": [
+    ["preset"],
+    " übersprungen: Dieses Modell hat keinen aktivierten Skill namens ",
+    ["skill"],
+    "."
+  ],
+  "32b0be76951e3012": "Jede Vorlage führt ihren Skill auf der Auswahl aus oder sendet ihren Prompt dazu, in einem nach ihr benannten Seitenchat. Ein Skill, den der Anbieter des Modells nicht hat, wird mit einer Warnung übersprungen. Ist keine Vorlage aktiviert, bittet ein Seitenchat darum, die Auswahl zu erklären.",
+  "36c3a5a51bf1877a": ["Art von Vorlage ", ["number"]],
+  "11e84f7819203795": "Skill der Vorlage",
+  "a3dc2a968b6d7e8a": "Skill-Name, ohne $",
+  "a4ded3600a1192b0": "Skill-Vorlage hinzufügen",
+  "b818ef003da6f1ae": "Skill",
+  "3c6e7b02cb4c62de": "Prompt"
 }

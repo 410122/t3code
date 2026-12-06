@@ -50,3 +50,27 @@ export function planExplainSideChats(input: {
   }
   return { sideChats, skipped };
 }
+
+type SuggestedSkill = Pick<ServerProviderSkill, "name" | "enabled" | "userInvocable">;
+
+/**
+ * Skill names to suggest for a skill preset: every invocable skill any provider knows, on the
+ * machine or in a scanned workspace, once per name.
+ */
+export function explainSkillSuggestions(
+  providers: readonly {
+    readonly skills: readonly SuggestedSkill[];
+    readonly workspaceSnapshots?: readonly { readonly skills: readonly SuggestedSkill[] }[];
+  }[],
+): string[] {
+  const skills = providers.flatMap((provider) => [
+    ...provider.skills,
+    ...(provider.workspaceSnapshots ?? []).flatMap((snapshot) => snapshot.skills),
+  ]);
+  const byName = new Map<string, string>();
+  for (const skill of skills.filter(isProviderSkillUserInvocable)) {
+    const key = skill.name.trim().toLowerCase();
+    if (!byName.has(key)) byName.set(key, skill.name);
+  }
+  return [...byName.values()].toSorted((left, right) => left.localeCompare(right));
+}

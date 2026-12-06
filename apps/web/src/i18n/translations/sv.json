@@ -22605,7 +22605,6 @@
   "5c2b2995282e1dd0": "Förklaringsmallar",
   "7e7b781736290459": "förklara sidochatt markering citat prompt mallar explain side chat",
   "d00655e4ba4bb8de": "Markera text i ett svar från assistenten och välj Förklara i sidochatt för att öppna en sidochatt för varje aktiverad mall. Varje sidochatt utgår från den här trådens konversation.",
-  "949d9690b224e27c": "Varje mall skickar sin prompt följd av markeringen, i en sidochatt som heter som mallen. Om ingen mall är aktiverad ber en sidochatt om en förklaring av markeringen.",
   "7180b5d63554f9de": "Förklaringsmallar i sidochattsordning",
   "5f61fcd6cc373234": ["Förklaringsmall ", ["number"]],
   "53c8399aefddae78": "Mallens namn",
@@ -22616,5 +22615,25 @@
   "afe743bdb12e2b56": ["Flytta mall ", ["number"], " uppåt"],
   "938071730fb39b40": ["Flytta mall ", ["number"], " nedåt"],
   "8900e5dd779fabcd": ["Ta bort mall ", ["number"]],
-  "8cecfc6b8aac0e94": "Lägg till promptmall"
+  "8cecfc6b8aac0e94": "Lägg till promptmall",
+  "890f7a6381be86cb": "Hoppade över en färdighetsmall utan färdighet. Välj en under Inställningar → Trådar.",
+  "fdfa0986b79e96c4": [
+    "Hoppade över ",
+    ["preset"],
+    ": den har ingen färdighet. Välj en under Inställningar → Trådar."
+  ],
+  "091693b57003f591": [
+    "Hoppade över ",
+    ["preset"],
+    ": den här modellen har ingen aktiverad färdighet som heter ",
+    ["skill"],
+    "."
+  ],
+  "32b0be76951e3012": "Varje mall kör sin färdighet eller skickar sin prompt på markeringen, i en sidochatt som heter som mallen. En färdighet som modellens leverantör saknar hoppas över med en varning. Om ingen mall är aktiverad ber en sidochatt om en förklaring av markeringen.",
+  "36c3a5a51bf1877a": ["Typ för mall ", ["number"]],
+  "11e84f7819203795": "Mallens färdighet",
+  "a3dc2a968b6d7e8a": "Färdighetens namn, utan $",
+  "a4ded3600a1192b0": "Lägg till färdighetsmall",
+  "b818ef003da6f1ae": "Färdighet",
+  "3c6e7b02cb4c62de": "Prompt"
 }

@@ -22863,7 +22863,6 @@
   "5c2b2995282e1dd0": "Modèles d’explication",
   "7e7b781736290459": "expliquer discussion annexe sélection citation prompt modèles explain side chat",
   "d00655e4ba4bb8de": "Sélectionnez du texte dans une réponse de l’assistant, puis choisissez Expliquer dans une discussion annexe pour ouvrir une discussion annexe par modèle activé. Chacune part de la conversation de ce fil.",
-  "949d9690b224e27c": "Chaque modèle envoie son prompt suivi de la sélection, dans une discussion annexe qui porte son nom. Si aucun modèle n’est activé, une discussion annexe demande d’expliquer la sélection.",
   "7180b5d63554f9de": "Modèles d’explication, dans l’ordre des discussions annexes",
   "5f61fcd6cc373234": ["Modèle d’explication ", ["number"]],
   "53c8399aefddae78": "Nom du modèle",
@@ -22874,5 +22873,23 @@
   "afe743bdb12e2b56": ["Monter le modèle ", ["number"]],
   "938071730fb39b40": ["Descendre le modèle ", ["number"]],
   "8900e5dd779fabcd": ["Supprimer le modèle ", ["number"]],
-  "8cecfc6b8aac0e94": "Ajouter un modèle de prompt"
+  "8cecfc6b8aac0e94": "Ajouter un modèle de prompt",
+  "890f7a6381be86cb": "Un modèle de skill sans skill a été ignoré. Choisissez-en un dans Paramètres → Conversations.",
+  "fdfa0986b79e96c4": [
+    ["preset"],
+    " ignoré : il n’a pas de skill. Choisissez-en un dans Paramètres → Conversations."
+  ],
+  "091693b57003f591": [
+    ["preset"],
+    " ignoré : le modèle d’IA actuel n’a aucun skill activé nommé ",
+    ["skill"],
+    "."
+  ],
+  "32b0be76951e3012": "Chaque modèle exécute son skill ou envoie son prompt sur la sélection, dans une discussion latérale qui porte son nom. Un skill absent chez le fournisseur du modèle est ignoré avec un avertissement. Si aucun modèle n’est activé, une discussion latérale demande d’expliquer la sélection.",
+  "36c3a5a51bf1877a": ["Type du modèle ", ["number"]],
+  "11e84f7819203795": "Skill du modèle",
+  "a3dc2a968b6d7e8a": "Nom du skill, sans le $",
+  "a4ded3600a1192b0": "Ajouter un modèle de skill",
+  "b818ef003da6f1ae": "Skill",
+  "3c6e7b02cb4c62de": "Prompt"
 }

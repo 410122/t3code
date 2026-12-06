@@ -24387,7 +24387,6 @@
   "5c2b2995282e1dd0": "Szablony wyjaśnień",
   "7e7b781736290459": "wyjaśnij czat boczny zaznaczenie cytat prompt szablony explain side chat",
   "d00655e4ba4bb8de": "Zaznacz tekst w odpowiedzi asystenta, a następnie wybierz Wyjaśnij w czacie bocznym, aby otworzyć czat boczny dla każdego włączonego szablonu. Każdy czat boczny zaczyna od rozmowy z tego wątku.",
-  "949d9690b224e27c": "Każdy szablon wysyła swój prompt, a po nim zaznaczenie, w czacie bocznym nazwanym jak szablon. Gdy żaden szablon nie jest włączony, jeden czat boczny prosi o wyjaśnienie zaznaczenia.",
   "7180b5d63554f9de": "Szablony wyjaśnień w kolejności czatów bocznych",
   "5f61fcd6cc373234": ["Szablon wyjaśnienia ", ["number"]],
   "53c8399aefddae78": "Nazwa szablonu",
@@ -24398,5 +24397,25 @@
   "afe743bdb12e2b56": ["Przesuń szablon ", ["number"], " w górę"],
   "938071730fb39b40": ["Przesuń szablon ", ["number"], " w dół"],
   "8900e5dd779fabcd": ["Usuń szablon ", ["number"]],
-  "8cecfc6b8aac0e94": "Dodaj szablon promptu"
+  "8cecfc6b8aac0e94": "Dodaj szablon promptu",
+  "890f7a6381be86cb": "Pominięto szablon umiejętności bez umiejętności. Wybierz ją w Ustawienia → Wątki.",
+  "fdfa0986b79e96c4": [
+    "Pominięto ",
+    ["preset"],
+    ": nie ma umiejętności. Wybierz ją w Ustawienia → Wątki."
+  ],
+  "091693b57003f591": [
+    "Pominięto ",
+    ["preset"],
+    ": ten model nie ma włączonej umiejętności o nazwie ",
+    ["skill"],
+    "."
+  ],
+  "32b0be76951e3012": "Każdy szablon uruchamia swoją umiejętność lub wysyła swój prompt dla zaznaczenia, w czacie bocznym nazwanym jak szablon. Umiejętność, której nie ma dostawca modelu, jest pomijana z ostrzeżeniem. Gdy żaden szablon nie jest włączony, jeden czat boczny prosi o wyjaśnienie zaznaczenia.",
+  "36c3a5a51bf1877a": ["Rodzaj szablonu ", ["number"]],
+  "11e84f7819203795": "Umiejętność szablonu",
+  "a3dc2a968b6d7e8a": "Nazwa umiejętności, bez $",
+  "a4ded3600a1192b0": "Dodaj szablon umiejętności",
+  "b818ef003da6f1ae": "Umiejętność",
+  "3c6e7b02cb4c62de": "Prompt"
 }

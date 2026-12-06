@@ -1,7 +1,7 @@
 import type { ExplainPreset } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { planExplainSideChats } from "./sideChatExplain.logic";
+import { explainSkillSuggestions, planExplainSideChats } from "./sideChatExplain.logic";
 
 const quote = '<assistant_citation message="assistant-1">The cache misses.</assistant_citation>';
 
@@ -91,10 +91,82 @@ describe("planExplainSideChats", () => {
     });
   });
 
+  it("keeps list order across mixed skill and prompt presets, skipping only the unavailable", () => {
+    const presets = [
+      promptPreset("Simply", "Explain simply."),
+      skillPreset("Diagram", "draw-diagram"),
+      skillPreset("Missing", "gone"),
+      promptPreset("Quiz", "Ask me a question."),
+      skillPreset("Teach", "teach-me"),
+    ];
+    const skills = [
+      { name: "draw-diagram", enabled: true },
+      { name: "teach-me", enabled: true },
+    ];
+    expect(planExplainSideChats({ presets, skills, quote })).toEqual({
+      sideChats: [
+        {
+          title: "Simply",
+          text: `Explain simply.
+
+${quote}`,
+        },
+        {
+          title: "Diagram",
+          text: `$draw-diagram
+
+${quote}`,
+        },
+        {
+          title: "Quiz",
+          text: `Ask me a question.
+
+${quote}`,
+        },
+        {
+          title: "Teach",
+          text: `$teach-me
+
+${quote}`,
+        },
+      ],
+      skipped: [{ presetName: "Missing", skill: "gone" }],
+    });
+  });
+
+  it("opens nothing when every enabled preset is skipped", () => {
+    const presets = [skillPreset("Diagram", "draw-diagram"), promptPreset("Paused", "x", false)];
+    expect(planExplainSideChats({ presets, skills: [], quote })).toEqual({
+      sideChats: [],
+      skipped: [{ presetName: "Diagram", skill: "draw-diagram" }],
+    });
+  });
+
   it("uses the built-in prompt for a blank prompt and Explain for a blank name", () => {
     const presets = [promptPreset("  ", " \n ")];
     expect(planExplainSideChats({ presets, skills: [], quote }).sideChats).toEqual([
       { title: "Explain", text: `Explain the following.\n\n${quote}` },
     ]);
+  });
+});
+
+describe("explainSkillSuggestions", () => {
+  const skill = (name: string, enabled = true, userInvocable?: boolean) => ({
+    name,
+    enabled,
+    ...(userInvocable === undefined ? {} : { userInvocable }),
+  });
+
+  it("lists invocable skills across providers and workspace snapshots once each, by name", () => {
+    const providers = [
+      {
+        skills: [skill("teach-me"), skill("off-skill", false)],
+        workspaceSnapshots: [
+          { skills: [skill("draw-diagram"), skill("agent-skill", true, false)] },
+        ],
+      },
+      { skills: [skill("draw-diagram"), skill("Teach-Me")] },
+    ];
+    expect(explainSkillSuggestions(providers)).toEqual(["draw-diagram", "teach-me"]);
   });
 });
