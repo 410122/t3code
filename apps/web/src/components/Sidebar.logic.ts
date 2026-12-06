@@ -296,6 +296,42 @@ export function resolveSidebarDropTarget(
   return { section, pinnedOrder, activeOrder };
 }
 
+/**
+ * A project folder lists the Active order filtered to one project, so a drop inside it lands
+ * beside its new folder neighbour in the whole Active order. Neighbours from other folders
+ * would sit out of key order and re-key every row.
+ */
+export function resolveSidebarFolderDropTarget(input: {
+  readonly folderOrder: readonly string[];
+  readonly activeOrder: readonly string[];
+  readonly pinnedOrder: readonly string[];
+  readonly activeKey: string;
+  readonly overKey: string;
+  readonly forkKeys?: ReadonlySet<string>;
+}): SidebarDropTarget | null {
+  const { folderOrder, activeKey, forkKeys } = input;
+  const isFork = (key: string | undefined) => key !== undefined && forkKeys?.has(key) === true;
+  const overIndex = folderOrder.indexOf(input.overKey);
+  if (overIndex === -1 || isFork(activeKey) || !folderOrder.includes(activeKey)) return null;
+  let overRoot = overIndex;
+  while (overRoot > 0 && isFork(folderOrder[overRoot])) overRoot -= 1;
+  const roots = folderOrder.filter((key) => !isFork(key));
+  const from = roots.indexOf(activeKey);
+  const to = roots.indexOf(folderOrder[overRoot]!);
+  if (from === to) return null;
+  roots.splice(from, 1);
+  roots.splice(to, 0, activeKey);
+  const before = roots[to - 1];
+  const after = roots[to + 1];
+  const activeOrder = input.activeOrder.filter((key) => key !== activeKey);
+  const anchor = activeOrder.indexOf((before ?? after)!);
+  if (anchor === -1) return null;
+  let slot = before === undefined ? anchor : anchor + 1;
+  if (before !== undefined) while (isFork(activeOrder[slot])) slot += 1;
+  activeOrder.splice(slot, 0, activeKey);
+  return { section: "active", pinnedOrder: input.pinnedOrder, activeOrder };
+}
+
 type SidebarThreadDropPlan =
   | { readonly kind: "none" }
   | {

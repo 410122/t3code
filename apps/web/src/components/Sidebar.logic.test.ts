@@ -19,6 +19,7 @@ import {
   resolveThreadStatusPill,
   sortInboxThreadsByReturn,
   resolveSidebarDropTarget,
+  resolveSidebarFolderDropTarget,
   planSidebarThreadDrop,
   resolveSidebarReorderableThreadKeys,
   sortPinnedThreadsForSidebar,
@@ -797,6 +798,36 @@ describe("Working shelf (beta)", () => {
         unsettle: false,
         unsnooze: false,
       });
+    });
+
+    it("keys only the dragged row when a project folder drop lands at the folder's end", () => {
+      // Folder X lists x1, x2, x3; folder Y's rows sit between them in the Active order.
+      const activeKeysById = new Map([
+        ["x1", "b"],
+        ["y1", "d"],
+        ["x2", "f"],
+        ["x3", "h"],
+        ["y2", "j"],
+      ]);
+      const activeOrder = [...activeKeysById.keys()];
+      const target = resolveSidebarFolderDropTarget({
+        folderOrder: ["x1", "x2", "x3"],
+        activeOrder,
+        pinnedOrder: [],
+        activeKey: "x1",
+        overKey: "x3",
+      });
+      expect(target?.activeOrder).toEqual(["y1", "x2", "x3", "x1", "y2"]);
+      const plan = planSidebarThreadDrop({
+        activeKey: "x1",
+        activeSection: "active",
+        target: target!,
+        pinnedOrder: [],
+        pinnedKeysById: new Map(),
+        activeOrder,
+        activeKeysById,
+      });
+      expect(plan.kind === "move-active" && plan.assignments.map(({ id }) => id)).toEqual(["x1"]);
     });
   });
 });

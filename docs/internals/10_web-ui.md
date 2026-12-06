@@ -63,7 +63,10 @@ between the keys of its new neighbours in the rendered order
 keys are out of order, `planPinnedReorder` falls back to re-keying every row, so threads the user
 never dragged get new keys and the change persists. Keep the rendered order of these sections equal
 to their order-key sort, and route any regrouping (such as nesting forks under their parent) through
-the drop plan rather than only the render.
+the drop plan rather than only the render. Project folders list Active filtered to one project, so
+their neighbours at a folder edge are out of key order; a folder drop is first placed beside its
+folder neighbour in the whole Active order
+([`resolveSidebarFolderDropTarget`](../../apps/web/src/components/Sidebar.logic.ts)).
 
 ## React Compiler
 
