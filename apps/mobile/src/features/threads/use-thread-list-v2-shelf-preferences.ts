@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AsyncResult } from "effect/reactivity";
 import { toggleCollapsedKey } from "@t3tools/client-runtime/state/thread-nesting";
 
@@ -36,6 +36,14 @@ export function useThreadListV2ShelfPreferences() {
   const collapsedForkParentKeys =
     (loaded ? preferencesResult.value.threadListCollapsedForkParents : undefined) ??
     NO_COLLAPSED_FORK_PARENTS;
+  const boringSidebarEnabled = loaded && preferencesResult.value.boringSidebarEnabled === true;
+  const collapsedFolders = loaded
+    ? preferencesResult.value.threadListCollapsedProjectFolders
+    : null;
+  const collapsedProjectFolderKeys = useMemo(
+    () => new Set(collapsedFolders ?? []),
+    [collapsedFolders],
+  );
 
   // Transforms read optimistic state so same-frame presses toggle twice.
   const toggleSnoozedShelf = () => {
@@ -62,6 +70,16 @@ export function useThreadListV2ShelfPreferences() {
       }),
     });
   };
+  const toggleProjectFolder = (folderKey: string) => {
+    if (!loaded) return;
+    void savePreferences({
+      transform: (current) => {
+        const next = new Set(current.threadListCollapsedProjectFolders ?? []);
+        if (!next.delete(folderKey)) next.add(folderKey);
+        return { threadListCollapsedProjectFolders: [...next] };
+      },
+    });
+  };
 
   const setForkGroupCollapsed = (parentThreadKey: string, collapsed: boolean) => {
     if (!loaded) return;
@@ -83,8 +101,11 @@ export function useThreadListV2ShelfPreferences() {
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
+    boringSidebarEnabled,
+    collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
+    toggleProjectFolder,
   } as const;
 }
