@@ -184,9 +184,10 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   };
   const onConfirmRevertStable = useStableCallback(onConfirmRevert);
 
+  // Without a runId, forks the whole thread from its latest stable point.
   const onForkFromRun = async (input: {
     readonly sourceThreadId: ThreadId;
-    readonly runId: RunId;
+    readonly runId?: RunId;
   }) => {
     if (!activeThread || activeEnvironmentUnavailable) return;
     const sourcePathname = (router.state.resolvedLocation ?? router.state.location).pathname;
@@ -197,7 +198,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       input: {
         sourceThreadId: input.sourceThreadId,
         targetThreadId,
-        runId: input.runId,
+        ...(input.runId === undefined ? {} : { runId: input.runId }),
         title: m(msg`${{ title: activeThread.title }} fork`),
       },
     });
@@ -206,7 +207,10 @@ export function useTimelineRewind(input: TimelineRewindInput) {
         const error = squashAtomCommandFailure(result);
         setThreadError(
           activeThread.id,
-          thrownErrorMessage(error, m) ?? m(msg("Failed to fork this response.")),
+          thrownErrorMessage(error, m) ??
+            (input.runId === undefined
+              ? m(msg("Failed to fork this thread."))
+              : m(msg("Failed to fork this response."))),
         );
       }
       return;
