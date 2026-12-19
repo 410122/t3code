@@ -393,9 +393,9 @@ export function ThreadRowStatus(props: {
 }
 
 /** Matches the web sidebar's indent per nesting level. */
-const FORK_INDENT_PER_DEPTH = 16;
+const NESTING_INDENT_PER_DEPTH = 16;
 
-function hiddenForksStatusLabel(status: HiddenNestedStatus | null): StatusLabel | undefined {
+function hiddenNestedStatusLabel(status: HiddenNestedStatus | null): StatusLabel | undefined {
   if (status === null) return undefined;
   return status === "unread"
     ? threadRowStatusLabel("ready", { goalActive: false, unread: true })
@@ -403,10 +403,10 @@ function hiddenForksStatusLabel(status: HiddenNestedStatus | null): StatusLabel 
 }
 
 /** Collapses nested threads; while collapsed it shows how many hide and the most urgent status. */
-function ThreadForkToggle(props: {
+function ThreadNestedToggle(props: {
   readonly expanded: boolean;
-  readonly hiddenForkCount: number;
-  readonly hiddenForksStatus: HiddenNestedStatus | null;
+  readonly hiddenNestedCount: number;
+  readonly hiddenNestedStatus: HiddenNestedStatus | null;
   readonly selected: boolean;
   readonly tintClassName: string;
   readonly textClassName: string;
@@ -414,7 +414,7 @@ function ThreadForkToggle(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const status = hiddenForksStatusLabel(props.hiddenForksStatus);
+  const status = hiddenNestedStatusLabel(props.hiddenNestedStatus);
   return (
     <Pressable
       accessibilityLabel={props.expanded ? gt`Collapse nested threads` : gt`Expand nested threads`}
@@ -434,9 +434,9 @@ function ThreadForkToggle(props: {
         weight="semibold"
         style={{ transform: [{ rotate: props.expanded ? "90deg" : "0deg" }] }}
       />
-      {props.hiddenForkCount === 0 ? null : (
+      {props.hiddenNestedCount === 0 ? null : (
         <Text className={cn("text-xs tabular-nums", props.textClassName)}>
-          +{props.hiddenForkCount}
+          +{props.hiddenNestedCount}
         </Text>
       )}
       {status === undefined ? null : (
@@ -1445,7 +1445,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   /** A sample row in the layout editor: no swipe actions, context menu, or live lookups. */
   readonly preview?: boolean;
   readonly nesting?: ThreadListNesting | undefined;
-  readonly onToggleForks?: (
+  readonly onToggleNested?: (
     thread: EnvironmentThreadShell,
     collapse: boolean,
     revealing: boolean,
@@ -1475,23 +1475,23 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onSetThreadAutoSettle,
     onMoveThread,
     onMoveDisplayParent,
-    onToggleForks,
+    onToggleNested,
     nesting,
     onStartMultiSelect,
     onToggleMultiSelect,
   } = props;
-  const forksExpanded = nesting?.hasNested === true ? nesting.expanded : null;
+  const nestedExpanded = nesting?.hasNested === true ? nesting.expanded : null;
   const revealing = nesting?.revealing === true;
   const hiddenNested = nesting?.hiddenNested;
-  const hiddenForkCount = hiddenNested?.length ?? 0;
-  const hiddenForksStatus = useMemo(
+  const hiddenNestedCount = hiddenNested?.length ?? 0;
+  const hiddenNestedStatus = useMemo(
     () => (hiddenNested?.length ? resolveHiddenNestedStatus(hiddenNested) : null),
     [hiddenNested],
   );
-  const canToggleForks = forksExpanded !== null && onToggleForks !== undefined;
-  const handleToggleForks = useCallback(() => {
-    if (forksExpanded !== null) onToggleForks?.(thread, forksExpanded, revealing);
-  }, [forksExpanded, onToggleForks, revealing, thread]);
+  const canToggleNested = nestedExpanded !== null && onToggleNested !== undefined;
+  const handleToggleNested = useCallback(() => {
+    if (nestedExpanded !== null) onToggleNested?.(thread, nestedExpanded, revealing);
+  }, [nestedExpanded, onToggleNested, revealing, thread]);
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
   const selectionMode = props.selectionMode === true;
@@ -1604,30 +1604,30 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     },
     m,
   );
-  const hiddenForksLabel =
-    hiddenForkCount > 0
+  const hiddenNestedLabel =
+    hiddenNestedCount > 0
       ? gt`${plural(
-          { count: hiddenForkCount },
+          { count: hiddenNestedCount },
           {
-            one: part`${{ count: hiddenForkCount }} nested thread hidden`,
-            other: part`${{ count: hiddenForkCount }} nested threads hidden`,
+            one: part`${{ count: hiddenNestedCount }} nested thread hidden`,
+            other: part`${{ count: hiddenNestedCount }} nested threads hidden`,
           },
         )}`
       : null;
-  const rowAccessibilityLabel = [baseAccessibilityLabel, hiddenForksLabel, hostPressure?.title]
+  const rowAccessibilityLabel = [baseAccessibilityLabel, hiddenNestedLabel, hostPressure?.title]
     .filter((part) => part != null)
     .join(", ");
-  const forkAccessibilityActions = useMemo(
+  const nestedAccessibilityActions = useMemo(
     () =>
-      canToggleForks
+      canToggleNested
         ? [
             {
-              name: "toggleForks",
-              label: forksExpanded ? gt`Collapse nested threads` : gt`Expand nested threads`,
+              name: "toggleNested",
+              label: nestedExpanded ? gt`Collapse nested threads` : gt`Expand nested threads`,
             },
           ]
         : [],
-    [canToggleForks, forksExpanded, gt],
+    [canToggleNested, nestedExpanded, gt],
   );
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
@@ -1656,7 +1656,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }]
         : []),
       ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
-      ...forkAccessibilityActions,
+      ...nestedAccessibilityActions,
     ],
     [
       gt,
@@ -1666,7 +1666,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       prBadgeLabel,
       props.preview,
       showsWoke,
-      forkAccessibilityActions,
+      nestedAccessibilityActions,
     ],
   );
 
@@ -2526,10 +2526,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }]
         : []),
       ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
-      ...forkAccessibilityActions,
+      ...nestedAccessibilityActions,
     ],
     [
-      forkAccessibilityActions,
+      nestedAccessibilityActions,
       gt,
       hostPressure,
       inFolder,
@@ -2540,11 +2540,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       showsWoke,
     ],
   );
-  const forkToggle = canToggleForks ? (
-    <ThreadForkToggle
-      expanded={forksExpanded}
-      hiddenForkCount={hiddenForkCount}
-      hiddenForksStatus={hiddenForksStatus}
+  const nestedToggle = canToggleNested ? (
+    <ThreadNestedToggle
+      expanded={nestedExpanded}
+      hiddenNestedCount={hiddenNestedCount}
+      hiddenNestedStatus={hiddenNestedStatus}
       selected={selected}
       tintClassName={
         selected
@@ -2556,16 +2556,16 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           ? selectedThreadRowColors.mutedForegroundClassName
           : rowAppearance.tertiaryForegroundClassName
       }
-      onToggle={handleToggleForks}
+      onToggle={handleToggleNested}
     />
   ) : null;
-  const cardWithForkToggle =
-    forkToggle === null || selectionMode ? (
+  const cardWithNestedToggle =
+    nestedToggle === null || selectionMode ? (
       selectableCardContent
     ) : (
       <View className="flex-row items-start gap-1.5">
         <View style={{ minHeight: metrics.titleLineHeight }} className="justify-center">
-          {forkToggle}
+          {nestedToggle}
         </View>
         <View className="min-w-0 flex-1">{selectableCardContent}</View>
       </View>
@@ -2626,7 +2626,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             : (event) => {
                 if (event.nativeEvent.actionName === "openPullRequests") handleOpenPullRequests();
                 if (event.nativeEvent.actionName === "openIssues") handleOpenIssues();
-                if (event.nativeEvent.actionName === "toggleForks") handleToggleForks();
+                if (event.nativeEvent.actionName === "toggleNested") handleToggleNested();
                 if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
                 if (event.nativeEvent.actionName === "hostPressure" && hostPressure) {
                   showThreadHostPressureNote(hostPressure);
@@ -2647,10 +2647,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           />
         ) : null}
         {sidebarPane ? (
-          cardWithForkToggle
+          cardWithNestedToggle
         ) : (
           <View>
-            <View className={THREAD_LIST_ROW_CONTENT_CLASS_NAME}>{cardWithForkToggle}</View>
+            <View className={THREAD_LIST_ROW_CONTENT_CLASS_NAME}>{cardWithNestedToggle}</View>
             {THREAD_LIST_ROW_DIVIDERS &&
             props.showTrailingDivider !== false &&
             (!grouped || props.groupEnd) ? (
@@ -2676,7 +2676,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             ? undefined
             : (event) => {
                 if (event.nativeEvent.actionName === "openIssues") handleOpenIssues();
-                if (event.nativeEvent.actionName === "toggleForks") handleToggleForks();
+                if (event.nativeEvent.actionName === "toggleNested") handleToggleNested();
                 if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
                 if (event.nativeEvent.actionName === "hostPressure" && hostPressure) {
                   showThreadHostPressureNote(hostPressure);
@@ -2701,7 +2701,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               : cn("min-h-[44px] py-2", THREAD_LIST_ROW_CONTENT_CLASS_NAME, sidebarPane && "px-3"),
           )}
         >
-          {selectionMode ? null : forkToggle}
+          {selectionMode ? null : nestedToggle}
           {selectionMode && !inFolder && props.project ? (
             selectionCheckbox
           ) : (
@@ -2826,11 +2826,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       </RowPressable>
     );
 
-  const forkDepth = nesting?.depth ?? 0;
-  const forkIndent =
-    forkDepth === 0 ? undefined : { marginLeft: forkDepth * FORK_INDENT_PER_DEPTH };
+  const nestingDepth = nesting?.depth ?? 0;
+  const nestingIndent =
+    nestingDepth === 0 ? undefined : { marginLeft: nestingDepth * NESTING_INDENT_PER_DEPTH };
   if (props.preview || selectionMode || !canUseMenu)
-    return <View style={[swipeContainerStyle, forkIndent]}>{rowContent(() => {})}</View>;
+    return <View style={[swipeContainerStyle, nestingIndent]}>{rowContent(() => {})}</View>;
 
   const withMenu = (close: () => void) => (
     <Menu
@@ -2847,7 +2847,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     </Menu>
   );
   return (
-    <View collapsable={false} style={forkIndent}>
+    <View collapsable={false} style={nestingIndent}>
       {customSnoozeOpen && (
         <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
       )}

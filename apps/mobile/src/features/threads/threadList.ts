@@ -936,7 +936,7 @@ export function buildThreadListItems(input: {
             startIndex: items.length,
             toggledGroupKeys: input.toggledGroupKeys,
             selectedThreadKey,
-            hiddenForksOf: (thread) => rowByThread.get(thread)?.hiddenNested ?? [],
+            hiddenNestedOf: (thread) => rowByThread.get(thread)?.hiddenNested ?? [],
           });
     groupHeadings.push(...grouped.headings);
     for (const thread of grouped.threads) {

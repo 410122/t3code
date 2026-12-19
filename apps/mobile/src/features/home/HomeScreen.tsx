@@ -116,7 +116,7 @@ import {
 } from "../threads/thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "../threads/thread-list-scroll-anchor";
 import {
-  useForkRevealDismissal,
+  useNestedRevealDismissal,
   useThreadListShelfPreferences,
 } from "../threads/use-thread-list-shelf-preferences";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
@@ -496,7 +496,7 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleSnoozedShelf,
     toggleWorkingShelf,
     collapsedForkParentKeys,
-    setForkGroupCollapsed,
+    setNestedCollapsed,
     toggleProjectFolder,
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
@@ -515,9 +515,9 @@ export function HomeScreen(props: HomeScreenProps) {
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
   });
-  const { revealThreadKey, dismissReveal } = useForkRevealDismissal(selectedThreadKey);
-  const toggleForks = (thread: EnvironmentThreadShell, collapse: boolean, revealing: boolean) => {
-    setForkGroupCollapsed(scopedThreadKey(thread.environmentId, thread.id), collapse);
+  const { revealThreadKey, dismissReveal } = useNestedRevealDismissal(selectedThreadKey);
+  const toggleNested = (thread: EnvironmentThreadShell, collapse: boolean, revealing: boolean) => {
+    setNestedCollapsed(scopedThreadKey(thread.environmentId, thread.id), collapse);
     if (collapse && revealing) dismissReveal();
   };
   const now = useThreadListNow(props.threads);
@@ -824,7 +824,7 @@ export function HomeScreen(props: HomeScreenProps) {
         pinned={item.item.pinned}
         wokeAt={item.item.wokeAt}
         nesting={item.item.nesting}
-        onToggleForks={toggleForks}
+        onToggleNested={toggleNested}
         snoozePresetMinute={item.snoozePresetMinute}
         resolvedSnoozePresets={
           item.snoozePresetMinute === undefined

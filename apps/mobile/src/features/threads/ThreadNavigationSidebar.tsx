@@ -42,7 +42,7 @@ import {
   useThreadListOnScreen,
 } from "../../state/threads";
 import {
-  useForkRevealDismissal,
+  useNestedRevealDismissal,
   useThreadListShelfPreferences,
 } from "./use-thread-list-shelf-preferences";
 import { useThreadListNow } from "./use-thread-list-now";
@@ -338,7 +338,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggleSnoozedShelf,
     toggleWorkingShelf,
     collapsedForkParentKeys,
-    setForkGroupCollapsed,
+    setNestedCollapsed,
     toggleProjectFolder,
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
@@ -357,9 +357,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
   });
-  const { revealThreadKey, dismissReveal } = useForkRevealDismissal(selectedThreadKey);
-  const toggleForks = (thread: EnvironmentThreadShell, collapse: boolean, revealing: boolean) => {
-    setForkGroupCollapsed(scopedThreadKey(thread.environmentId, thread.id), collapse);
+  const { revealThreadKey, dismissReveal } = useNestedRevealDismissal(selectedThreadKey);
+  const toggleNested = (thread: EnvironmentThreadShell, collapse: boolean, revealing: boolean) => {
+    setNestedCollapsed(scopedThreadKey(thread.environmentId, thread.id), collapse);
     if (collapse && revealing) dismissReveal();
   };
   const now = useThreadListNow(threads);
@@ -639,7 +639,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             pinned={item.item.pinned}
             wokeAt={item.item.wokeAt}
             nesting={item.item.nesting}
-            onToggleForks={toggleForks}
+            onToggleNested={toggleNested}
             snoozePresetMinute={item.snoozePresetMinute}
             resolvedSnoozePresets={
               item.snoozePresetMinute === undefined

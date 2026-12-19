@@ -888,6 +888,7 @@ export interface SetThreadDisplayParentInput extends ThreadCommandInput {
     | undefined;
 }
 
+// Untraced: `setThreadDisplayParent` is the only caller, and its span covers both saves.
 const saveDisplayParent = Effect.fnUntraced(function* (
   input: Pick<SetThreadDisplayParentInput, "commandId" | "threadId" | "displayParent">,
 ) {

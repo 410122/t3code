@@ -267,22 +267,24 @@ const HISTORY_ICON_LAYOUT = { marginRight: -4 } as const;
 const PROVIDER_NAME_LAYOUT = { marginLeft: 6, maxWidth: 140 } as const;
 const DIVIDER_LAYOUT = { height: 1, marginLeft: 20 } as const;
 // Each nested level indents by this much; the chevron sits in the row's leading padding.
-const FORK_INDENT = 16;
-const FORK_DEPTHS = [0, 1, 2, 3] as const;
-const FORK_INDENT_LAYOUTS = FORK_DEPTHS.map((depth) => ({ paddingLeft: depth * FORK_INDENT }));
-const forkToggleLayouts = (top: number, height: number) =>
-  FORK_DEPTHS.map((depth) => ({
+const NESTING_INDENT = 16;
+const NESTING_DEPTHS = [0, 1, 2, 3] as const;
+const NESTING_INDENT_LAYOUTS = NESTING_DEPTHS.map((depth) => ({
+  paddingLeft: depth * NESTING_INDENT,
+}));
+const nestedToggleLayouts = (top: number, height: number) =>
+  NESTING_DEPTHS.map((depth) => ({
     position: "absolute" as const,
-    left: depth * FORK_INDENT,
+    left: depth * NESTING_INDENT,
     top,
     width: 20,
     height,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   }));
-const CARD_FORK_TOGGLE_LAYOUTS = forkToggleLayouts(10, TITLE_LINE_HEIGHT);
-const SLIM_FORK_TOGGLE_LAYOUTS = forkToggleLayouts(0, 44);
-const FORK_SUMMARY_LAYOUT = {
+const CARD_NESTED_TOGGLE_LAYOUTS = nestedToggleLayouts(10, TITLE_LINE_HEIGHT);
+const SLIM_NESTED_TOGGLE_LAYOUTS = nestedToggleLayouts(0, 44);
+const HIDDEN_NESTED_SUMMARY_LAYOUT = {
   flexDirection: "row" as const,
   alignItems: "center" as const,
   gap: 3,
@@ -774,7 +776,7 @@ interface ThreadCardProps {
   readonly hasQueuedMessages: boolean;
   readonly timeLabel: string;
   /** A collapsed thread's hidden-threads summary, listed first in the status cluster. */
-  readonly forkSummary?: ReactNode;
+  readonly hiddenNestedSummary?: ReactNode;
   readonly context: CardContext;
   /** Set for a thread in a group: the row shows only what differs from its siblings. */
   readonly outline?: ThreadGroupRow | undefined;
@@ -956,9 +958,9 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         props.hasQueuedMessages ||
         props.pinned ||
         hostPressure !== null ||
-        props.forkSummary != null ? (
+        props.hiddenNestedSummary != null ? (
           <>
-            {props.forkSummary}
+            {props.hiddenNestedSummary}
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
@@ -1117,7 +1119,7 @@ function defaultThreadCard(
           </View>
         )}
         <View layout={STATUS_CLUSTER_LAYOUT}>
-          {props.forkSummary}
+          {props.hiddenNestedSummary}
           {props.hasQueuedMessages ? (
             <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
           ) : null}
@@ -1305,15 +1307,15 @@ function ThreadListRowView(props: ThreadRowData) {
   const { item, context } = props;
   const { thread, variant, nesting } = item.item;
   const snoozedRow = item.item.snoozed;
-  const forkDepth = nesting?.depth ?? 0;
-  const forksExpanded = nesting?.hasNested === true && nesting.expanded;
-  const toggleForks = () => {
-    Actions.setForksCollapsed(thread, forksExpanded);
-    if (forksExpanded && nesting?.revealing === true) context.dismissReveal();
+  const nestingDepth = nesting?.depth ?? 0;
+  const nestedExpanded = nesting?.hasNested === true && nesting.expanded;
+  const toggleNested = () => {
+    Actions.setNestedCollapsed(thread, nestedExpanded);
+    if (nestedExpanded && nesting?.revealing === true) context.dismissReveal();
   };
-  const forkSummary =
+  const hiddenNestedSummary =
     nesting === undefined || nesting.hiddenNested.length === 0 ? null : (
-      <HiddenForksSummary forks={nesting.hiddenNested} />
+      <HiddenNestedSummary threads={nesting.hiddenNested} />
     );
   const project = context.project;
   const canOperate = context.canOperate;
@@ -1380,8 +1382,8 @@ function ThreadListRowView(props: ThreadRowData) {
       case "copy-thread-id":
         copyText(thread.id);
         return;
-      case "toggle-forks":
-        if (nesting !== undefined) toggleForks();
+      case "toggle-nested":
+        if (nesting !== undefined) toggleNested();
         return;
       case "settle":
         return Actions.settleThread(thread);
@@ -1560,11 +1562,11 @@ function ThreadListRowView(props: ThreadRowData) {
     return nesting?.hasNested === true
       ? [
           {
-            id: "toggle-forks",
-            title: forksExpanded
+            id: "toggle-nested",
+            title: nestedExpanded
               ? m(msg("Collapse nested threads"))
               : m(msg("Expand nested threads")),
-            systemImage: forksExpanded ? "chevron.down" : "chevron.right",
+            systemImage: nestedExpanded ? "chevron.down" : "chevron.right",
           },
           ...rowMenu,
         ]
@@ -1767,7 +1769,7 @@ function ThreadListRowView(props: ThreadRowData) {
             pinned: item.item.pinned,
             hasQueuedMessages: item.hasQueuedMessages,
             timeLabel: item.timeLabel,
-            forkSummary,
+            hiddenNestedSummary,
             context,
             tone,
             live,
@@ -1844,7 +1846,7 @@ function ThreadListRowView(props: ThreadRowData) {
             />
           )}
         </View>
-        {forkSummary}
+        {hiddenNestedSummary}
         {hostPressure === null ? null : (
           <ThreadHostPressureIcon
             note={hostPressure}
@@ -1933,19 +1935,19 @@ function ThreadListRowView(props: ThreadRowData) {
       {nesting === undefined ? (
         bodyWithSelection
       ) : (
-        <View layout={FORK_INDENT_LAYOUTS[forkDepth]}>
+        <View layout={NESTING_INDENT_LAYOUTS[nestingDepth]}>
           {bodyWithSelection}
           {nesting.hasNested && !selectionMode ? (
             <Pressable
-              onPress={toggleForks}
+              onPress={toggleNested}
               layout={
-                (variant === "card" ? CARD_FORK_TOGGLE_LAYOUTS : SLIM_FORK_TOGGLE_LAYOUTS)[
-                  forkDepth
+                (variant === "card" ? CARD_NESTED_TOGGLE_LAYOUTS : SLIM_NESTED_TOGGLE_LAYOUTS)[
+                  nestingDepth
                 ]
               }
             >
               <Icon
-                name={forksExpanded ? "chevron.down" : "chevron.right"}
+                name={nestedExpanded ? "chevron.down" : "chevron.right"}
                 size={12}
                 color={theme.muted}
               />
@@ -2009,7 +2011,7 @@ function ThreadListRowView(props: ThreadRowData) {
 
 export const ThreadListRow = memo(ThreadListRowView, threadRowsEqual);
 
-const HIDDEN_FORKS_STATUS: Record<HiddenNestedStatus, StatusEntry> = {
+const HIDDEN_NESTED_STATUS: Record<HiddenNestedStatus, StatusEntry> = {
   approval: STATUS_BY_STATUS.approval!,
   input: STATUS_BY_STATUS.input!,
   working: STATUS_BY_STATUS.working!,
@@ -2017,13 +2019,13 @@ const HIDDEN_FORKS_STATUS: Record<HiddenNestedStatus, StatusEntry> = {
 };
 
 /** How many threads a collapsed thread hides and the most urgent status among them. */
-function HiddenForksSummary(props: { readonly forks: ReadonlyArray<EnvironmentThreadShell> }) {
+function HiddenNestedSummary(props: { readonly threads: ReadonlyArray<EnvironmentThreadShell> }) {
   const theme = useTheme();
-  const status = resolveHiddenNestedStatus(props.forks);
-  const entry = status === null ? null : HIDDEN_FORKS_STATUS[status];
+  const status = resolveHiddenNestedStatus(props.threads);
+  const entry = status === null ? null : HIDDEN_NESTED_STATUS[status];
   return (
-    <View layout={FORK_SUMMARY_LAYOUT}>
-      <Text fontSize={13} color={theme.muted}>{`+${props.forks.length}`}</Text>
+    <View layout={HIDDEN_NESTED_SUMMARY_LAYOUT}>
+      <Text fontSize={13} color={theme.muted}>{`+${props.threads.length}`}</Text>
       {entry === null ? null : <Icon name={entry.icon} size={12} color={entry.color(theme)} />}
     </View>
   );

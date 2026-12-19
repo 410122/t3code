@@ -464,7 +464,7 @@ export function getThreadListOrderedSection(input: {
   readonly now: string;
   readonly delegatedUnderParent?: ReadonlySet<string>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
-  /** Leave out forks listed under a parent: moves reorder whole groups by the parent's key. */
+  /** Leave out threads nested under another: moves reorder whole groups by the parent's key. */
   readonly groupsOnly?: boolean;
 }): EnvironmentThreadShell[] {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
@@ -554,7 +554,7 @@ export function buildProjectFolderSections(input: {
   readonly activeThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly startIndex: number;
   readonly selectedThreadKey: string | null;
-  /** Lists each folder's forks under their parents; a preview then counts groups, not threads. */
+  /** Nests each folder's threads; a preview then counts groups, not threads. */
   readonly nest?: (
     threads: ReadonlyArray<EnvironmentThreadShell>,
   ) => ReadonlyArray<ThreadListRow<EnvironmentThreadShell>>;
@@ -607,7 +607,7 @@ export function buildProjectFolderSections(input: {
             .map((row) => flatThreadListRow(row.thread)),
         ];
     const shown = shownRows.map((row) => row.thread);
-    // Forks a collapsed parent hides count toward the folder's dot.
+    // Threads a collapsed one hides count toward the folder's dot.
     const hiddenThreads = [
       ...(listsAll ? [] : hidden),
       ...shownRows.flatMap((row) => row.hiddenNested),
@@ -691,14 +691,14 @@ export function layoutThreadGroupSection(input: {
   readonly startIndex: number;
   readonly toggledGroupKeys: ReadonlySet<string> | undefined;
   readonly selectedThreadKey: string | null;
-  /** Forks a collapsed parent hides. They list no row but still count in their group. */
-  readonly hiddenForksOf?: (
+  /** Nested threads a collapsed one hides. They list no row but still count in their group. */
+  readonly hiddenNestedOf?: (
     thread: EnvironmentThreadShell,
   ) => ReadonlyArray<EnvironmentThreadShell>;
 }) {
-  const { threads, section, hiddenForksOf } = input;
-  const counted = hiddenForksOf
-    ? threads.flatMap((thread) => [thread, ...hiddenForksOf(thread)])
+  const { threads, section, hiddenNestedOf } = input;
+  const counted = hiddenNestedOf
+    ? threads.flatMap((thread) => [thread, ...hiddenNestedOf(thread)])
     : threads;
   const groups = threadGroups(counted);
   const listedGroups = threadGroups(threads);
@@ -769,7 +769,7 @@ export interface ThreadListItem {
   readonly pinned: boolean;
   readonly wokeAt: string | null;
   readonly isLast: boolean;
-  /** Set on forks and on parents whose forks list in the same section. */
+  /** Set on nested threads and on threads that others nest under in the same section. */
   readonly nesting?: ThreadListNesting;
 }
 
@@ -787,7 +787,7 @@ export const sameThreadListNesting = (
     left.expanded === right.expanded &&
     left.revealing === right.revealing &&
     left.hiddenNested.length === right.hiddenNested.length &&
-    left.hiddenNested.every((fork, index) => fork === right.hiddenNested[index]));
+    left.hiddenNested.every((thread, index) => thread === right.hiddenNested[index]));
 
 export interface ThreadListLayout {
   readonly items: ThreadListItem[];
@@ -1254,11 +1254,11 @@ export function buildThreadListItems(input: {
   /** Settled threads in scope that are not local (older settled threads not loaded). */
   readonly unloadedSettledCount?: number;
   /**
-   * Lists each fork under its parent when both are in the same section. The revealed thread's
+   * Lists each thread under its display parent when both are in the same section. The revealed thread's
    * collapsed ancestors render expanded; it defaults to `selectedThreadKey`, and is null once the
    * user collapsed the group holding it. Settled pages and folder previews then count groups.
    */
-  readonly forkNesting?: {
+  readonly threadNesting?: {
     readonly collapsedParentKeys: readonly string[];
     readonly revealThreadKey?: string | null;
   };
@@ -1266,14 +1266,14 @@ export function buildThreadListItems(input: {
   readonly toggledGroupKeys?: ReadonlySet<string>;
 }): ThreadListLayout {
   const now = input.now;
-  const forkNesting = input.forkNesting;
+  const threadNesting = input.threadNesting;
   const nestingByThread = new Map<EnvironmentThreadShell, ThreadListNesting>();
   const nestOptions: ThreadListNestingOptions = {
-    collapsedParentKeys: forkNesting?.collapsedParentKeys ?? [],
+    collapsedParentKeys: threadNesting?.collapsedParentKeys ?? [],
     revealThreadKey:
-      forkNesting?.revealThreadKey === undefined
+      threadNesting?.revealThreadKey === undefined
         ? (input.selectedThreadKey ?? null)
-        : forkNesting.revealThreadKey,
+        : threadNesting.revealThreadKey,
   };
   const record = (rows: ReadonlyArray<ThreadListRow<EnvironmentThreadShell>>) =>
     rows.map(({ thread, ...nesting }) => {
@@ -1284,7 +1284,7 @@ export function buildThreadListItems(input: {
     threads: ReadonlyArray<EnvironmentThreadShell>,
     options: ThreadListNestingOptions = nestOptions,
   ): ReadonlyArray<EnvironmentThreadShell> =>
-    forkNesting === undefined ? threads : record(nestThreadListSection(threads, options));
+    threadNesting === undefined ? threads : record(nestThreadListSection(threads, options));
   const manualNestOptions: ThreadListNestingOptions = { ...nestOptions, ordering: "manual" };
   const pending =
     input.pendingOrder == null
@@ -1295,7 +1295,7 @@ export function buildThreadListItems(input: {
             ...input,
             section: input.pendingOrder.section,
             pendingOrder: null,
-            groupsOnly: forkNesting !== undefined,
+            groupsOnly: threadNesting !== undefined,
           }),
         );
   const scopedProjectKeys = input.projectRefs
@@ -1351,7 +1351,7 @@ export function buildThreadListItems(input: {
     const slim = new Set([...partition.snoozedThreads, ...partition.settledThreads]);
     const snoozedThreads = new Set(partition.snoozedThreads);
     const pinnedThreads = new Set(partition.pinnedThreads);
-    // A matching fork nests only under a parent that matches too; search ignores collapse.
+    // A match nests only under a display parent that matches too; search ignores collapse.
     const results = nest([...titleMatches, ...contentMatches], {});
     return {
       items: results.map((thread, index) =>
@@ -1395,11 +1395,11 @@ export function buildThreadListItems(input: {
   const selectedThreadKey = input.selectedThreadKey ?? null;
   // Nested without collapse so a settled page counts groups and never splits one.
   const settledThreads =
-    forkNesting === undefined
+    threadNesting === undefined
       ? partition.settledThreads
       : nestThreadListSection(partition.settledThreads).map((row) => row.thread);
   const listedSettledRows =
-    forkNesting === undefined
+    threadNesting === undefined
       ? null
       : nestThreadListSection(
           input.isListedSettled === undefined
@@ -1452,7 +1452,7 @@ export function buildThreadListItems(input: {
             startIndex: items.length,
             toggledGroupKeys: input.toggledGroupKeys,
             selectedThreadKey,
-            hiddenForksOf: (thread) => nestingByThread.get(thread)?.hiddenNested ?? [],
+            hiddenNestedOf: (thread) => nestingByThread.get(thread)?.hiddenNested ?? [],
           });
     groupHeadings.push(...grouped.headings);
     for (const thread of grouped.threads) {
@@ -1481,12 +1481,12 @@ export function buildThreadListItems(input: {
       activeThreads: orderedActive,
       startIndex: items.length,
       selectedThreadKey,
-      ...(forkNesting === undefined
+      ...(threadNesting === undefined
         ? {}
         : { nest: (threads) => nestThreadListSection(threads, nestOptions) }),
     });
     folders = built.folders;
-    if (forkNesting !== undefined) record(built.visibleRows);
+    if (threadNesting !== undefined) record(built.visibleRows);
     push("active", built.visibleThreads, { variant: "folder", snoozed: false, pinned: false });
   } else {
     push("active", orderedActive, { variant: "card", snoozed: false, pinned: false });

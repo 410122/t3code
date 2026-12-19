@@ -219,6 +219,7 @@ import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "..
 import { popOutThread } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
+  FLAT_NESTING,
   groupSidebarThreadsByProject,
   sidebarFolderExpansionKeys,
   buildBulkTitleRegenerationContextMenuItem,
@@ -535,12 +536,6 @@ const isInProjectGroup = (
   group.memberProjectRefs.some(
     (ref) => ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
   );
-
-const IDLE_NESTING: SidebarNesting = {
-  parents: new Map(),
-  displayParentOf: () => null,
-  canNest: () => false,
-};
 
 function createDragNesting(input: {
   readonly parents: SidebarNesting["parents"];
@@ -2944,7 +2939,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dragSteps = dragState?.steps ?? 0;
   const nesting =
     draggedKey === undefined
-      ? IDLE_NESTING
+      ? FLAT_NESTING
       : createDragNesting({
           parents: parentByKey,
           threads,

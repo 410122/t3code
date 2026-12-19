@@ -11,7 +11,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 const NO_COLLAPSED_FORK_PARENTS: readonly string[] = [];
 
 /** Collapsing a group that holds the open thread hides it until the selection changes. */
-export function useForkRevealDismissal(selectedThreadKey: string | null) {
+export function useNestedRevealDismissal(selectedThreadKey: string | null) {
   const [reveal, setReveal] = useState({ selectedKey: selectedThreadKey, dismissed: false });
   if (reveal.selectedKey !== selectedThreadKey) {
     setReveal({ selectedKey: selectedThreadKey, dismissed: false });
@@ -85,7 +85,7 @@ export function useThreadListShelfPreferences() {
     });
   };
 
-  const setForkGroupCollapsed = (parentThreadKey: string, collapsed: boolean) => {
+  const setNestedCollapsed = (parentThreadKey: string, collapsed: boolean) => {
     if (!loaded) return;
     void savePreferences({
       transform: (current) => {
@@ -113,7 +113,7 @@ export function useThreadListShelfPreferences() {
   return {
     loaded,
     collapsedForkParentKeys,
-    setForkGroupCollapsed,
+    setNestedCollapsed,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,

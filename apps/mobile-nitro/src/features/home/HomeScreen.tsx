@@ -952,7 +952,7 @@ function ChatsContent() {
         snoozedShelfExpanded,
         settledShelfExpanded,
         selectedThreadKey,
-        forkNesting: { collapsedParentKeys: collapsedForkParentKeys, revealThreadKey },
+        threadNesting: { collapsedParentKeys: collapsedForkParentKeys, revealThreadKey },
         toggledGroupKeys,
         isListedSettled,
         unloadedSettledCount,

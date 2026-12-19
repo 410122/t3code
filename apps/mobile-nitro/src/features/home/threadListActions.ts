@@ -362,7 +362,7 @@ function offerBulkUndo(
 }
 
 /** Collapse state is per device. */
-export function setForksCollapsed(thread: Thread, collapsed: boolean) {
+export function setNestedCollapsed(thread: Thread, collapsed: boolean) {
   const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
   const keys = readPreferences().threadListCollapsedForkParents;
   const next = toggleCollapsedKey(keys, key, collapsed);

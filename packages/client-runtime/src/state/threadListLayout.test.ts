@@ -111,7 +111,7 @@ const build = (
     searchQuery: "",
     now: NOW,
     settledShelfExpanded: true,
-    forkNesting: { collapsedParentKeys: [] },
+    threadNesting: { collapsedParentKeys: [] },
     ...options,
   });
 
@@ -337,10 +337,10 @@ describe("buildThreadListItems fork nesting", () => {
       thread("fork", { forkOf: "parent", updatedAt: "2026-06-01T02:00:00.000Z" }),
       thread("fork-of-fork", { forkOf: "fork", updatedAt: "2026-06-01T01:00:00.000Z" }),
     ];
-    const forkNesting = { collapsedParentKeys: ["local:parent"] };
-    expect(rowsOf(build(threads, { forkNesting }))).toEqual(["parent@0>+2"]);
+    const threadNesting = { collapsedParentKeys: ["local:parent"] };
+    expect(rowsOf(build(threads, { threadNesting }))).toEqual(["parent@0>+2"]);
     expect(
-      rowsOf(build(threads, { forkNesting, selectedThreadKey: "local:fork-of-fork" })),
+      rowsOf(build(threads, { threadNesting, selectedThreadKey: "local:fork-of-fork" })),
     ).toEqual(["parent@0v", "fork@1v", "fork-of-fork@2"]);
   });
 

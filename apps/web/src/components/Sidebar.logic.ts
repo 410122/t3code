@@ -274,7 +274,8 @@ export interface SidebarNesting {
   readonly steps?: number;
 }
 
-const FLAT: SidebarNesting = {
+/** Nests nothing. One object, so an idle sidebar keeps its sorting strategy. */
+export const FLAT_NESTING: SidebarNesting = {
   parents: new Map(),
   displayParentOf: () => null,
   canNest: () => false,
@@ -371,7 +372,7 @@ export function resolveSidebarDropTarget(
   items: readonly SidebarListItem[],
   activeKey: string,
   overId: string,
-  nesting: SidebarNesting = FLAT,
+  nesting: SidebarNesting = FLAT_NESTING,
 ): SidebarDropTarget | null {
   const active = items.find((item) => sidebarListItemId(item) === activeKey);
   const own = active === undefined || active.kind === "marker" ? null : (active.group ?? null);
