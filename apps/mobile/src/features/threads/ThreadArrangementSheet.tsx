@@ -219,9 +219,14 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
       queuedThreadKeys,
       pendingOrder,
     };
-    const pinned = getThreadListOrderedSection({ ...shared, section: "pinned" });
-    const active = getThreadListOrderedSection({ ...shared, section: "active" });
-    const visible = new Set([...pinned, ...active].map(keyOf));
+    // A nested thread has no slot of its own here: its top-level thread stands for the family.
+    const pinned = getThreadListOrderedSection({ ...shared, section: "pinned", groupsOnly: true });
+    const active = getThreadListOrderedSection({ ...shared, section: "active", groupsOnly: true });
+    const visible = new Set(
+      (["pinned", "active"] as const).flatMap((section) =>
+        getThreadListOrderedSection({ ...shared, section }).map(keyOf),
+      ),
+    );
     const parked = threads.filter(
       (thread) => thread.archivedAt === null && !visible.has(keyOf(thread)),
     );
