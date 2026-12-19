@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import { textDirection } from "~/textDirection";
 
+import { SidebarDropVerb } from "../sidebar/SidebarDropVerb";
 import { useThreadContextDragGhost } from "./threadContextDrag";
 
 export function ThreadContextDragGhost() {
@@ -23,6 +24,7 @@ export function ThreadContextDragGhost() {
           +{ghost.count - 1}
         </span>
       ) : null}
+      {ghost.verb ? <SidebarDropVerb verb={ghost.verb} /> : null}
     </div>,
     document.body,
   );

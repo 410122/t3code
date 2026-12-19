@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
+import type { SidebarDropVerb } from "../Sidebar.logic";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 
 export const THREAD_CONTEXT_DROP_EVENT = "t3-thread-context-drop";
@@ -40,6 +41,8 @@ export interface ThreadContextDragGhost {
   readonly y: number;
   readonly title: string;
   readonly count: number;
+  /** What a drop at this place in the sidebar does to the thread's section. */
+  readonly verb?: SidebarDropVerb | null;
 }
 
 let ghost: ThreadContextDragGhost | null = null;
@@ -74,7 +77,7 @@ function findDropTarget(point: { x: number; y: number }): HTMLElement | null {
 
 export function moveThreadContextDrag(
   point: { x: number; y: number },
-  label: { title: string; count: number },
+  label: Omit<ThreadContextDragGhost, "x" | "y">,
 ) {
   const target = findDropTarget(point);
   if (target !== overTarget) {
@@ -83,6 +86,11 @@ export function moveThreadContextDrag(
     overTarget = target;
   }
   setGhost({ x: point.x, y: point.y, ...label });
+}
+
+/** Updates the label where it is, when the list under a still pointer moves. */
+export function relabelThreadContextDrag(label: Partial<Omit<ThreadContextDragGhost, "x" | "y">>) {
+  if (ghost !== null) setGhost({ ...ghost, ...label });
 }
 
 export function endThreadContextDrag() {

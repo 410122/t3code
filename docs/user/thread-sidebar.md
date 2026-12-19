@@ -50,13 +50,13 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 
 A thread can be listed indented under another one. A fork starts out under the thread you forked, and you can move any thread, fork or not. This changes only where threads are listed, on all your devices. It never changes a thread's conversation, context, or fork origin, so a fork's details still show the thread it came from.
 
-On web and desktop, drag a thread in **Pinned** or **Active**. The row shows its new indentation before you release:
+On web and desktop, drag a thread the way you move a file into a folder. The thread stays where it is until you release it, and a label with its title follows the pointer:
 
-- **Drag right** by one indentation step to nest the thread under the one above it. Each further step goes one level deeper, as far as the thread above allows. A collapsed thread expands when you nest something under it.
-- **Drag left** by one step to take it out one level. At the end of a nested list, this puts the thread after the list instead of inside it.
-- **Drag straight up or down** to change the order. A nested thread stays nested among its siblings and leaves the list when you drop it between top-level threads. A thread dropped in the middle of a nested list joins that list.
+- **Drop it on another thread** to nest it there, below the threads already nested under that one. The thread that takes it is highlighted. This works for any thread on the same machine, also one in another thread group or section. The dropped thread joins that group, and moves to that section if you can drag it there. In **Working**, **Snoozed**, and **Settled**, the order does not change.
+- **Drop it between two threads** in **Pinned** or **Active** to change the order. A line shows where the thread goes and how far it is indented.
+- **Drag left or right** while the line shows to change the level, where the place allows more than one. At the end of a nested list, this puts the thread inside the list or after it.
 
-The threads nested under a dragged thread move with it. Indentation stops growing after three levels, but threads can nest deeper. You can nest threads from different projects, but not from different machines.
+With no highlight and no line, releasing changes nothing. A collapsed thread or group expands when you drop a thread into it. The threads nested under a dragged thread move with it, also when they are settled or pinned with it. Indentation stops growing after three levels, but threads can nest deeper. You can nest threads from different projects, but not from different machines.
 
 You can also use a thread's menu. The items are under **Organize** when the menu has more organize actions, and under **More** when you long press a thread on mobile:
 
@@ -65,9 +65,9 @@ You can also use a thread's menu. The items are under **Organize** when the menu
 
 On mobile, **Arrange threads** lists only top-level threads under **Pinned** and **Active**. The threads nested under one move with it when you reorder it.
 
-A thread is indented only while both threads are in the same section. If you pin, snooze, or settle one of them, the indentation returns when they are together again. Threads in a [thread group](#thread-groups-beta) nest only under threads of the same group. To nest a thread under the last one in another group, drop it below that thread and drag right; it joins the group. Nesting requires an up-to-date server.
+A thread is indented only while both threads are in the same section. If you pin, snooze, or settle one of them, the indentation returns when they are together again. Threads in a [thread group](#thread-groups-beta) nest only under threads of the same group. Nesting requires an up-to-date server.
 
-In the [project-folder sidebar](#group-threads-by-project-beta), drag the same way within a folder or among pinned threads. A folder lists only its own project's threads, so a thread nested under another project's thread is not indented there. Its indentation shows again in the normal sidebar.
+In the [project-folder sidebar](#group-threads-by-project-beta), drag the same way within a folder or among pinned threads. You can also drop a thread on one in **Pinned** or **Settled**, or on an active one of the same project. A folder lists only its own project's threads, so a thread nested under another project's thread is not indented there. Its indentation shows again in the normal sidebar.
 
 ### Working section (beta)
 
@@ -85,7 +85,7 @@ Enable **Settings → Labs → Thread groups** for each machine. The setting bel
 - **Add threads** (mobile): Long press a thread and open **More** (iOS) or **More → Organize** (Android). **Add to group** lists the groups to join and **New group…**, which asks for a name. When there is no group to join, **Add to group…** asks for a name right away. For a thread already in a group, **More → Group** (iOS) lists the other groups, **New group…**, and **Remove from group**; on Android, **Move to group** and **Remove from group** show.
 - **Add several threads** (web/desktop): Select the threads and right-click one of them. Choose **Add to group**, then pick a group or **New group…**. When there is no group to join, **Add to group…** opens the same dialog. In both menus, **Add** becomes **Move** when the thread, or any selected thread, is already in a group.
 - **Start a thread in a group** (web/desktop): Choose **New thread in group** in the group's **⋯** menu. It opens a draft that joins the group when you send it. When the group's threads are in more than one project or on more than one machine, pick where the thread starts. The draft is separate from the project's normal new-thread draft.
-- **Drag** (web/desktop): In **Pinned** and **Active**, drop a thread on a group's heading or between its threads to add it. Drag a thread out of the group to remove it. Drag the heading to move the whole group. In **Active**, groups list above ungrouped threads.
+- **Drag** (web/desktop): In **Pinned** and **Active**, drop a thread on a group's heading, on one of its threads, or between them to add it. Drop it outside the group to remove it. Drag the heading to move the whole group. In **Active**, groups list above ungrouped threads.
 - **Threads an agent starts**: When a thread starts another thread, the new thread joins its group. If the first thread has no group, both join a new group named after it. This also applies to a thread started on a linked machine when both machines have the setting on. A fork joins the group of the thread you forked, and a thread with no group joins a new group with its first fork. Subagents, side chats, delegated tasks, and workflow steps do not join groups, and a thread one of them starts gets no new group. A thread you take out of a group stays out. If you take the first thread out, the next thread it starts joins a new group with it.
 - **Ask an agent**: Agents can read each thread's group and add or remove threads, on this machine and on linked machines. Ask one to organize your threads, or schedule a task that keeps them organized. Agents can also choose an icon for a group.
 - **What each row shows**: On web and desktop, grouped rows follow your sidebar row settings and show the provider icon without the model name. On mobile, rows show only the details that differ between the group's threads.

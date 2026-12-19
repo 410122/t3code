@@ -1,20 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
-import { type CollisionDetection } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
   createSidebarCollisionDetection,
-  createSidebarFolderSortingStrategy,
-  createSidebarSortingStrategy,
+  createSidebarGroupSortingStrategy,
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
+  sidebarDropPlace,
 } from "./Sidebar.drag";
 import {
-  resolveSidebarDropTarget,
   sidebarListItemId,
   sidebarMarkerId,
   type SidebarListItem,
   type SidebarListMarker,
-  type SidebarNesting,
   type SidebarSection,
 } from "./Sidebar.logic";
 
@@ -27,20 +24,9 @@ const marker = (marker: SidebarListMarker): SidebarListItem => ({ kind: "marker"
 const pinnedHeader = marker("pinned-header");
 const divider = marker("pinned-divider");
 const settledHeader = marker("settled-header");
-const nestingOf = (parents: Readonly<Record<string, string>>): SidebarNesting => ({
-  parents: new Map(Object.entries(parents)),
-  displayParentOf: (key) => parents[key] ?? null,
-  canNest: () => true,
-});
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 
-function layout(
-  items: readonly SidebarListItem[],
-  active: string,
-  over: string,
-  scale = 1,
-  cardHeight = 82,
-) {
+function layout(items: readonly SidebarListItem[], active: string, over: string) {
   let top = 100;
   const rects = items.map((item) => {
     const boundary =
@@ -48,12 +34,16 @@ function layout(
       (item.marker === "pinned-header" || item.marker === "pinned-divider");
     const height =
       item.kind === "group" || (item.kind === "thread" && item.group !== undefined)
-        ? 36 * scale
+        ? 36
         : item.kind === "thread"
-          ? (item.section === "pinned" || item.section === "active" ? cardHeight : 36) * scale
+          ? item.section === "pinned" || item.section === "active"
+            ? 82
+            : 36
           : boundary
-            ? 24 * scale
-            : (item.marker.endsWith("placeholder") ? 0 : 32) * scale;
+            ? 24
+            : item.marker.endsWith("placeholder")
+              ? 0
+              : 32;
     const rect = { top, height, bottom: top + height, left: 0, right: 260, width: 260 };
     top += height + (boundary || height === 0 ? 0 : 1);
     return rect;
@@ -68,51 +58,7 @@ function layout(
   } satisfies Parameters<SortingStrategy>[0];
 }
 
-function preview(
-  input: Parameters<typeof createSidebarSortingStrategy>[0],
-  active: string,
-  over: string,
-  scale = 1,
-) {
-  const strategy = createSidebarSortingStrategy(input);
-  const args = layout(input.items, active, over, scale);
-  return new Map(
-    input.items.map((item, index) => [sidebarListItemId(item), strategy({ ...args, index })]),
-  );
-}
-
 describe("sidebar collision detection", () => {
-  function collisionArgs(blockedAboveSource = false) {
-    const rows = [thread("source", "active"), thread("blocked", "active")];
-    const items = [
-      pinnedHeader,
-      divider,
-      ...(blockedAboveSource ? rows.toReversed() : rows),
-      settledHeader,
-      marker("settled-placeholder"),
-    ];
-    const { rects, activeIndex, overIndex } = layout(items, "source", "blocked");
-    const collisionRect = rects[overIndex]!;
-    return {
-      active: {
-        id: "source",
-        data: { current: {} },
-        rect: { current: { initial: rects[activeIndex]!, translated: collisionRect } },
-      },
-      collisionRect,
-      droppableRects: new Map(items.map((item, index) => [sidebarListItemId(item), rects[index]!])),
-      droppableContainers: items.map((item, index) => ({
-        id: sidebarListItemId(item),
-        key: sidebarListItemId(item),
-        disabled: false,
-        data: { current: {} },
-        node: { current: null },
-        rect: { current: rects[index]! },
-      })),
-      pointerCoordinates: null,
-    } satisfies Parameters<CollisionDetection>[0];
-  }
-
   // regression: a group taller than the rows above it could not reach the first slot, because
   // the label clamp stops its heading before the middle of the block gets near the first row.
   it("moves a group by its leading edge and skips its own members", () => {
@@ -137,13 +83,10 @@ describe("sidebar collision detection", () => {
     const rectOf = (id: string) =>
       rects[items.findIndex((item) => sidebarListItemId(item) === id)]!;
     const checked: string[] = [];
-    const detect = createSidebarCollisionDetection(
-      (id) => {
-        checked.push(id);
-        return true;
-      },
-      { items },
-    );
+    const detect = createSidebarCollisionDetection(items, (id) => {
+      checked.push(id);
+      return true;
+    });
     const over = (top: number) => {
       const collisionRect = { ...home, top, bottom: top + home.height };
       return detect({
@@ -170,398 +113,72 @@ describe("sidebar collision detection", () => {
     expect(over(home.top + 42)).toBe("c");
     expect(checked).not.toContain("g1");
   });
-
-  it.each([
-    { sourceSection: "active", pins: 0 },
-    { sourceSection: "active", pins: 1 },
-    { sourceSection: "pinned", pins: 1 },
-    { sourceSection: "settled", pins: 1 },
-  ] as const)(
-    "switches on crossing the divider row from $sourceSection with $pins pins",
-    ({ sourceSection, pins }) => {
-      const items = [
-        pinnedHeader,
-        ...(pins ? [thread("p", "pinned")] : []),
-        ...(sourceSection === "pinned" ? [thread("source", "pinned")] : []),
-        divider,
-        thread("a", "active"),
-        ...(sourceSection === "active" ? [thread("source", "active")] : []),
-        settledHeader,
-        ...(sourceSection === "settled" ? [thread("source", "settled")] : []),
-      ];
-      const { rects, activeIndex } = layout(items, "source", "a");
-      const sourceRect = rects[activeIndex]!;
-      let boundaryTop = 300;
-      const boundaryNode = {
-        querySelector: () => ({
-          getBoundingClientRect: () => ({
-            top: boundaryTop,
-            bottom: boundaryTop + 16,
-            left: 0,
-            right: 260,
-          }),
-        }),
-      } as unknown as HTMLElement;
-      const boundary = { y: sourceSection === "pinned" ? 200 : 600 };
-      const at = (center: number) => {
-        // Each step in or out makes a new detector, which must keep the side the drag is on.
-        const detector = createSidebarCollisionDetection(() => true, { items, boundary });
-        const collisionRect = {
-          ...sourceRect,
-          top: center - sourceRect.height / 2,
-          bottom: center + sourceRect.height / 2,
-        };
-        const args = {
-          ...collisionArgs(),
-          active: {
-            id: "source",
-            data: { current: {} },
-            rect: { current: { initial: sourceRect, translated: collisionRect } },
-          },
-          collisionRect,
-          pointerCoordinates: { x: 130, y: center },
-          droppableRects: new Map(
-            items.map((item, index) => [sidebarListItemId(item), rects[index]!]),
-          ),
-          droppableContainers: items.map((item, index) => ({
-            id: sidebarListItemId(item),
-            key: sidebarListItemId(item),
-            disabled: false,
-            data: { current: {} },
-            node: {
-              current:
-                item === divider
-                  ? boundaryNode
-                  : item === settledHeader
-                    ? ({ getBoundingClientRect: () => ({ top: 600 }) } as unknown as HTMLElement)
-                    : null,
-            },
-            rect: { current: rects[index]! },
-          })),
-        };
-        const over = detector(args)[0];
-        return over ? resolveSidebarDropTarget(items, "source", String(over.id))?.section : null;
-      };
-      expect(at(330)).toBe("active");
-      expect(at(317)).toBe("active");
-      expect(at(316)).toBe("pinned");
-      boundaryTop = 400;
-      expect(at(316)).toBe("pinned");
-      expect(at(399)).toBe("pinned");
-      expect(at(400)).toBe("active");
-      boundaryTop = 300;
-      expect(at(400)).toBe("active");
-      expect(at(317)).toBe("active");
-      // Autoscroll carries the divider past a stationary pointer.
-      for (const rect of rects) rect.top += 10;
-      boundaryTop += 10;
-      expect(at(317)).toBe("pinned");
-    },
-  );
 });
 
-describe("sidebar drag projection", () => {
-  it.each([["a2", "a1"]])(
-    "restores every row and marker when dragging %s out after hovering %s",
-    (active, over) => {
-      const items = [
-        pinnedHeader,
-        thread("p", "pinned"),
-        divider,
-        marker("active-placeholder"),
-        thread("a1", "active"),
-        thread("a2", "active"),
-        marker("snoozed-header"),
-        thread("z", "snoozed"),
-        settledHeader,
-        marker("settled-placeholder"),
-        thread("s", "settled"),
-      ];
-      const input = {
-        items,
-        settledOrder: ["z", "s"],
-        settledExpanded: true,
-        snoozedThreadCount: 1,
-      };
-      const reordered = preview(input, active, over);
-      expect([...reordered.values()].some((transform) => transform?.y !== 0)).toBe(true);
-
-      const restored = preview({ ...input, enabled: false }, active, over);
-      for (const transform of restored.values()) expect(transform).toEqual(stationary);
-
-      expect(preview({ ...input, enabled: true }, active, over)).toEqual(reordered);
-    },
-  );
-
-  const pinned = [
+describe("sidebar drop place", () => {
+  const group = (key: string, hidden = false): SidebarListItem => ({
+    kind: "thread",
+    key,
+    section: "pinned",
+    group: key[0]!,
+    ...(hidden ? { hidden: true } : {}),
+  });
+  const items: SidebarListItem[] = [
     pinnedHeader,
-    thread("p1", "pinned"),
-    thread("p2", "pinned"),
+    { kind: "group", key: "G", section: "pinned", group: "g" },
+    group("g1"),
+    { kind: "group", key: "H", section: "pinned", group: "h", collapsed: true },
+    group("h1", true),
     divider,
-    thread("a1", "active"),
+    marker("active-placeholder"),
+    thread("a", "active"),
+    thread("b", "active"),
     settledHeader,
-    thread("s1", "settled"),
+    thread("s", "settled"),
+    thread("t", "settled"),
   ];
-
-  it("shows the threads nested below a dragged one under its slot", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      thread("f", "pinned"),
-      thread("q", "pinned"),
-      divider,
-      thread("a1", "active"),
-      settledHeader,
-      thread("s1", "settled"),
-    ];
-    const result = preview(
-      { items, settledOrder: [], settledExpanded: true, nesting: nestingOf({ f: "p" }) },
-      "p",
-      "q",
+  const [before, into, after] = ["before", "into", "after"];
+  // From the top of the row: at its edge, a third, two thirds, and at its other edge.
+  it.each([
+    { drag: "a", over: "b", places: [before, into, into, after] },
+    // Its own row takes no drop, only a change of level.
+    { drag: "a", over: "a", places: [before, before, before, before] },
+    // Settled has no order of its own, so a whole row nests one of its threads.
+    { drag: "s", over: "t", places: [into, into, into, into] },
+    { drag: "a", over: "t", places: [before, into, into, after] },
+    { drag: "a", over: "G", places: [before, into, into, into] },
+    { drag: "a", over: "H", places: [before, into, into, after] },
+    { drag: "a", over: sidebarMarkerId("pinned-header"), places: [after, after, after, after] },
+    { drag: "a", over: sidebarMarkerId("pinned-divider"), places: [before, before, after, after] },
+    { drag: "a", over: sidebarMarkerId("settled-header"), places: [before, after, after, after] },
+  ])("$drag over $over drops $places", ({ drag, over, places }) => {
+    expect([0.2, 0.3, 0.7, 0.8].map((depth) => sidebarDropPlace(items, drag, over, depth))).toEqual(
+      places,
     );
-    expect(result.get("q")?.y).toBe(-166);
-    expect(result.get("f")?.y).toBe(83);
-    expect(result.get("a1")).toEqual(stationary);
   });
+});
 
-  it("opens the slot where a nested thread lands, and moves only the threads below it", () => {
-    const items = [
-      pinnedHeader,
-      divider,
-      ...["a", "p", "f", "c", "g"].map((key) => thread(key, "active")),
-      settledHeader,
-    ];
-    const nesting = nestingOf({ f: "p", c: "f", g: "p" });
-    const result = preview({ items, settledOrder: [], settledExpanded: true, nesting }, "f", "a");
-    const offsets = (keys: string[]) => keys.map((key) => result.get(key)?.y);
-    // "f" and its thread "c" go above "a". The sibling "g" stays with "p".
-    expect(offsets(["a", "p", "c", "g"])).toEqual([166, 166, -166, 0]);
-  });
+describe("sidebar group projection", () => {
+  const items: SidebarListItem[] = [
+    pinnedHeader,
+    divider,
+    thread("a", "active"),
+    { kind: "group", key: "heading", section: "active", group: "G" },
+    { kind: "thread", key: "g1", section: "active", group: "G" },
+    { kind: "thread", key: "g2", section: "active", group: "G" },
+    settledHeader,
+    marker("settled-placeholder"),
+  ];
+  const offset = (args: ReturnType<typeof layout>, id: string) =>
+    createSidebarGroupSortingStrategy(items)({
+      ...args,
+      index: items.findIndex((item) => sidebarListItemId(item) === id),
+    })?.y;
 
-  it("moves a family within its project folder and leaves the other folders in place", () => {
-    const items = [
-      pinnedHeader,
-      divider,
-      ...["x1", "x2", "x3", "y1"].map((key) => thread(key, "active")),
-      settledHeader,
-    ];
-    // The "x" folder lists "x2" under "x1". The header of the "y" folder sits above "y1".
-    const strategy = createSidebarFolderSortingStrategy(items, (_, overKey) => ({
-      rows: overKey === "x3" ? ["x3", "x1", "x2"] : ["x1", "x2", "x3"],
-    }));
-    const args = layout(items, "x1", "x3");
-    const rects = args.rects.map((rect, index) =>
-      index === 5 ? { ...rect, top: rect.top + 32, bottom: rect.bottom + 32 } : rect,
-    );
-    const offsets = [3, 4, 5].map((index) => strategy({ ...args, rects, index })?.y);
-    // "x2" follows "x1" to the end of the folder, and "x3" moves up past both.
-    expect(offsets).toEqual([83, -166, 0]);
-  });
-
-  it("opens the slot under the listed display parent of a thread from another section", () => {
-    const items = [
-      pinnedHeader,
-      divider,
-      ...["p", "g", "a", "b"].map((key) => thread(key, "active")),
-      settledHeader,
-      thread("f", "settled"),
-    ];
-    const nesting = {
-      ...nestingOf({ g: "p" }),
-      displayParentOf: (key: string) => (key === "f" || key === "g" ? "p" : null),
-    };
-    const offsets = (steps: number) => {
-      const input = { items, settledOrder: [], settledExpanded: true };
-      const result = preview({ ...input, nesting: { ...nesting, steps } }, "f", "b");
-      return ["p", "g", "a", "b"].map((key) => result.get(key)?.y);
-    };
-    expect(offsets(0)).toEqual([0, 0, 83, 83]);
-    // Moved left, the thread leaves its display parent and lands where the pointer is.
-    expect(offsets(-1)).toEqual([0, 0, 0, 83]);
-  });
-
-  it("keeps the pinned header above the gap when a lower pin moves to the top", () => {
-    const result = preview(
-      { items: pinned, settledOrder: [], settledExpanded: true },
-      "p2",
-      sidebarMarkerId("pinned-header"),
-    );
-    expect(result.get(sidebarMarkerId("pinned-header"))).toEqual(stationary);
-    expect(result.get("p1")).toEqual({ ...stationary, y: 83 });
-    expect(result.get(sidebarMarkerId("pinned-divider"))).toEqual(stationary);
-    expect(result.get("a1")).toEqual(stationary);
-  });
-
-  it.each([["a1", -83, 0]] as const)(
-    "opens the active pointer slot over %s without adding an empty pinned row",
-    (over, a1Offset, a2Offset) => {
-      const items = [
-        pinnedHeader,
-        thread("p", "pinned"),
-        divider,
-        thread("a1", "active"),
-        thread("a2", "active"),
-        settledHeader,
-        thread("s", "settled"),
-      ];
-      const result = preview({ items, settledOrder: [], settledExpanded: true }, "p", over);
-      expect(result.get(sidebarMarkerId("pinned-header"))).toEqual(stationary);
-      expect(result.get(sidebarMarkerId("pinned-divider"))?.y).toBe(-83);
-      expect(result.get("a1")?.y).toBe(a1Offset);
-      expect(result.get("a2")?.y).toBe(a2Offset);
-      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(0);
-    },
-  );
-
-  it("uses the canonical settled rank and the destination's slim height", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      divider,
-      thread("a", "active"),
-      settledHeader,
-      thread("s1", "settled"),
-      thread("s2", "settled"),
-    ];
-    const result = preview(
-      { items, settledOrder: ["s1", "a", "s2"], settledExpanded: true },
-      "a",
-      "s2",
-    );
-    expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(-46);
-    expect(result.get("s1")?.y).toBe(-46);
-    expect(result.get("s2")?.y).toBe(-9);
-  });
-
-  it.each([["a1", 83]] as const)(
-    "reserves a full card at the pointer slot over %s when a slim row enters Active",
-    (over, firstOffset) => {
-      const items = [
-        pinnedHeader,
-        thread("p", "pinned"),
-        divider,
-        thread("a1", "active"),
-        thread("a2", "active"),
-        settledHeader,
-        thread("s", "settled"),
-      ];
-      const result = preview({ items, settledOrder: [], settledExpanded: true }, "s", over);
-      expect(result.get("a1")?.y).toBe(firstOffset);
-      expect(result.get("a2")?.y).toBe(83);
-      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(83);
-    },
-  );
-
-  it.each(["active", "settled"] as const)(
-    "keeps bottom-pinned shelves in place when %s lists a collapsed group",
-    (section) => {
-      const collapsed: SidebarListItem[] = [
-        { kind: "group", key: "heading", section, group: "G" },
-        { kind: "thread", key: "g1", section, group: "G", hidden: true },
-      ];
-      const items = [
-        pinnedHeader,
-        divider,
-        // Groups list above ungrouped threads in Active.
-        ...(section === "active" ? collapsed : []),
-        thread("a1", "active"),
-        thread("a2", "active"),
-        settledHeader,
-        marker("settled-placeholder"),
-        thread("s1", "settled"),
-        ...(section === "settled" ? collapsed : []),
-      ];
-      const isHidden = (item: SidebarListItem) => item.kind === "thread" && item.hidden === true;
-      const mounted = layout(
-        items.filter((item) => !isHidden(item)),
-        "a1",
-        "a2",
-      );
-      // Collapsed members mount no row, so dnd-kit leaves holes; the shelf sits 200px lower.
-      const rects: typeof mounted.rects = Array(items.length);
-      let next = 0;
-      for (const [index, item] of items.entries()) {
-        if (isHidden(item)) continue;
-        const rect = mounted.rects[next++]!;
-        rects[index] =
-          index >= items.indexOf(settledHeader)
-            ? { ...rect, top: rect.top + 200, bottom: rect.bottom + 200 }
-            : rect;
-      }
-      const strategy = createSidebarSortingStrategy({
-        items,
-        settledOrder: [],
-        settledExpanded: true,
-      });
-      const a2 = items.findIndex((item) => sidebarListItemId(item) === "a2");
-      const args = { ...mounted, rects, activeIndex: a2 - 1, overIndex: a2 };
-      expect(strategy({ ...args, index: a2 })?.y).toBe(-83);
-      for (const id of [sidebarMarkerId("settled-header"), "s1", "heading"]) {
-        expect(
-          strategy({ ...args, index: items.findIndex((item) => sidebarListItemId(item) === id) }),
-        ).toEqual(stationary);
-      }
-    },
-  );
-
-  it("updates the projection when the target or measured geometry changes", () => {
-    const strategy = createSidebarSortingStrategy({
-      items: pinned,
-      settledOrder: [],
-      settledExpanded: true,
-    });
-    const args = layout(pinned, "p1", "p1");
-    expect(strategy({ ...args, index: 2 })?.y).toBe(0);
-    const moved = strategy({ ...args, index: 2, overIndex: 4 });
-    expect(moved?.y).toBe(-83);
-    // A row that keeps its offset keeps its transform object, so the row does not render again.
-    expect(strategy({ ...args, index: 2, overIndex: 2 })).toBe(moved);
-    const smaller = layout(pinned, "p1", "a1", 0.75);
-    expect(strategy({ ...smaller, index: 2 })?.y).toBe(-62.5);
-  });
-
-  it("keeps a group heading with its members while a thread or the group moves", () => {
-    const items: SidebarListItem[] = [
-      pinnedHeader,
-      divider,
-      thread("a", "active"),
-      { kind: "group", key: "heading", section: "active", group: "G" },
-      { kind: "thread", key: "g1", section: "active", group: "G" },
-      { kind: "thread", key: "g2", section: "active", group: "G" },
-      settledHeader,
-      marker("settled-placeholder"),
-    ];
-    const input = { items, settledOrder: [], settledExpanded: true };
-    // The card drops between the members: the heading and the first member close its gap.
-    const joined = preview(input, "a", "g1");
-    expect(["heading", "g1", "g2"].map((id) => joined.get(id)?.y)).toEqual([-83, -83, 0]);
-    // The heading drags both members above the card.
-    const lifted = preview(input, "heading", "a");
-    expect(["a", "g1", "g2"].map((id) => lifted.get(id)?.y)).toEqual([111, -83, -83]);
-  });
-
-  // regression: #52953 a group drag counted an empty shelf's hint and lifted the bottom shelves
-  it("keeps bottom-pinned shelves in place while a group moves", () => {
-    const items: SidebarListItem[] = [
-      pinnedHeader,
-      divider,
-      thread("a", "active"),
-      { kind: "group", key: "heading", section: "active", group: "G" },
-      { kind: "thread", key: "g1", section: "active", group: "G" },
-      settledHeader,
-      marker("settled-placeholder"),
-    ];
-    const strategy = createSidebarSortingStrategy({
-      items,
-      settledOrder: [],
-      settledExpanded: true,
-    });
+  it("moves a group heading with its members and keeps the rows outside its section", () => {
     const args = layout(items, "heading", "a");
-    // The shelf sits at the bottom of a taller list, below empty space.
-    const rects = args.rects.map((rect, index) =>
-      index < 5 ? rect : { ...rect, top: rect.top + 300, bottom: rect.bottom + 300 },
-    );
-    expect(strategy({ ...args, rects, index: 5 })?.y).toBe(0);
+    expect(["a", "g1", "g2"].map((id) => offset(args, id))).toEqual([111, -83, -83]);
+    expect(offset(args, sidebarMarkerId("settled-header"))).toBe(0);
   });
 });
 

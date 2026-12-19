@@ -50,7 +50,6 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CircleAlertIcon,
-  CircleCheckIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
@@ -94,6 +93,7 @@ import {
   useEnvironmentScopeDenied,
 } from "../../state/session";
 import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
+import { SidebarDropVerb } from "./SidebarDropVerb";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
@@ -118,7 +118,6 @@ import { resolveHiddenNestedStatus } from "@t3tools/client-runtime/state/thread-
 import {
   animateSidebarLayoutChanges,
   resolveSidebarRowAccessibility,
-  type SidebarDropVerb,
   type SidebarSection,
   resolveThreadLastVisitedAt,
   resolveWorkingStartedAt,
@@ -634,10 +633,9 @@ export function SortableThreadRow(
   props: Omit<SidebarThreadRowProps, "sortable"> & {
     sortableId: string;
     sortableDisabled: boolean;
-    contextDrag: boolean;
   },
 ) {
-  const { sortableId, sortableDisabled, contextDrag, ...rowProps } = props;
+  const { sortableId, sortableDisabled, ...rowProps } = props;
   const canOperateThread = useEnvironmentScope(
     rowProps.thread.environmentId,
     AuthOrchestrationOperateScope,
@@ -657,9 +655,10 @@ export function SortableThreadRow(
     setNodeRef,
     // A drag gives every row a zero offset when it finds its first target. Null keeps the rows
     // that stay in place from rendering again.
-    transform: contextDrag || (transform?.y === 0 && transform.scaleY === 1) ? null : transform,
-    transition: contextDrag && isDragging ? "transform 150ms ease-out" : transition,
-    isDragging: isDragging && !contextDrag,
+    // A dragged thread stays in its place too.
+    transform: isDragging || (transform?.y === 0 && transform.scaleY === 1) ? null : transform,
+    transition,
+    isDragging,
   };
   // Quiet shells skip opens increments and running streaming-tick count/preview churn.
   const liveThread = useQuietThreadShell(
@@ -676,39 +675,6 @@ export function SortableThreadRow(
   return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
-const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
-  pin: (
-    <>
-      <PinIcon aria-hidden className="size-3" />
-      <T>Pin</T>
-    </>
-  ),
-  unpin: (
-    <>
-      <PinOffIcon aria-hidden className="size-3" />
-      <T>Unpin</T>
-    </>
-  ),
-  settle: (
-    <>
-      <CircleCheckIcon aria-hidden className="size-3" />
-      <T>Settle</T>
-    </>
-  ),
-  unsettle: (
-    <>
-      <Undo2Icon aria-hidden className="size-3" />
-      <T>Un-settle</T>
-    </>
-  ),
-  wake: (
-    <>
-      <AlarmClockOffIcon aria-hidden className="size-3" />
-      <T>Wake</T>
-    </>
-  ),
-};
-
 const TOP_STATUS_ICONS = {
   connection: UnplugIcon,
   working: CircleDashedIcon,
@@ -972,8 +938,10 @@ type SidebarThreadRowProps = {
   lastInGroup?: boolean | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
   followsGroupDrag?: boolean | undefined;
-  /** While this row is dragged: whether the drop puts it in a group. Null when it is not dragged. */
-  dragInGroup?: boolean | null | undefined;
+  /** The row moves with the drag and stays in place until the drop. */
+  dimmed?: boolean | undefined;
+  /** A drop now nests the dragged thread under this one. */
+  isDropTarget?: boolean | undefined;
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
   /** Outline rows: the group's color, drawn behind the row. */
@@ -1000,8 +968,6 @@ type SidebarThreadRowProps = {
   multiplePullRequestsSupported: boolean;
   isPinned: boolean;
   sortable?: SortableThreadRowBag | undefined;
-  dropVerb: SidebarDropVerb | null;
-  dragOverPinned: boolean;
   sweepAction: SidebarSweepAction | null;
   snoozedUntil: string | null;
   wokeAt: string | null;
@@ -1431,10 +1397,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     shouldRecede &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
-    isFileDragOver && "ring-1 ring-inset ring-primary/70",
-    isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
-    props.sortable?.isDragging &&
-      "bg-sidebar bg-linear-to-b from-sidebar-row-active to-sidebar-row-active text-sidebar-foreground opacity-100 shadow-lg",
+    (isFileDragOver || props.isDropTarget) && "ring-1 ring-inset ring-primary/70",
+    (isFileDragOver || props.isDropTarget) &&
+      !props.isActive &&
+      !isSelected &&
+      "bg-sidebar-row-hover",
+    props.dimmed && "opacity-40",
   );
   const sortable = props.sortable;
   const sortableRootProps = sortable
@@ -1455,18 +1423,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ...sortable.listeners,
       }
     : { style: undefined };
-  const destinationVerb = sortable?.isDragging
-    ? props.dropVerb
-    : props.sweepAction === "unsnooze"
-      ? "wake"
-      : props.sweepAction;
-  const dragDestination =
-    destinationVerb !== null ? (
-      <span
-        role="status"
-        className="pointer-events-none ml-auto inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border border-primary/40 bg-primary/10 px-1.5 text-2xs font-medium text-primary"
-      >
-        {dropVerbBadge[destinationVerb]}
+  const sweepVerb = props.sweepAction === "unsnooze" ? "wake" : props.sweepAction;
+  const sweepBadge =
+    sweepVerb !== null ? (
+      <span role="status" className="ml-auto inline-flex shrink-0">
+        <SidebarDropVerb verb={sweepVerb} />
       </span>
     ) : null;
 
@@ -1619,10 +1580,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SquarePenIcon aria-hidden className={draftPenClassName} />
     </SharedTooltipTrigger>
   ) : null;
-  const showPin =
-    props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
-  const pinIndicator = showPin ? (
-    props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
+  const pinIndicator = props.isPinned ? (
+    props.pinningSupported && canOperateThread ? (
       <SharedTooltipTrigger
         render={
           <button
@@ -2011,24 +1970,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     return (
       <li
         data-thread-item={threadKey}
+        data-sidebar-item={threadKey}
         data-sidebar-section={props.section}
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none",
           !outline && skipOffscreenClassName,
-          (!outline || props.dragInGroup === false) &&
-            NESTING_INDENT_CLASS_NAMES[props.nestingDepth ?? 0],
-          sortable?.isDragging && "relative z-20",
+          !outline && NESTING_INDENT_CLASS_NAMES[props.nestingDepth ?? 0],
           props.followsGroupDrag && "z-20 bg-sidebar",
-          // A dragged row sits at the depth the drop gives it.
-          (props.dragInGroup ?? outline) &&
-            OUTLINE_NESTING_INDENT_CLASS_NAMES[outline ? (props.nestingDepth ?? 0) : 0],
+          outline && OUTLINE_NESTING_INDENT_CLASS_NAMES[props.nestingDepth ?? 0],
           outline && "relative",
-          // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
             props.groupTint &&
-            props.dragInGroup == null &&
             cn(
               "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
               props.lastInGroup && "before:rounded-b-md",
@@ -2036,7 +1990,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ),
         )}
       >
-        {outline && props.dragInGroup !== false ? (
+        {outline ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
           // translucent lines add up there. It ends at the row surface.
           <span
@@ -2133,9 +2087,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {sortable?.isDragging ? (
-              dragDestination
-            ) : (
+            {
               <span
                 className={cn(
                   "relative ml-auto flex h-6 shrink-0 items-center justify-end",
@@ -2272,8 +2224,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 )}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
-            )}
-            {props.sweepAction !== null ? dragDestination : null}
+            }
+            {sweepBadge}
           </div>
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
@@ -2284,6 +2236,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   return (
     <li
       data-thread-item={threadKey}
+      data-sidebar-item={threadKey}
       data-sidebar-section={props.section}
       {...sortableRootProps}
       {...(fileDropHandlers ?? {})}
@@ -2292,8 +2245,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
         NESTING_INDENT_CLASS_NAMES[props.nestingDepth ?? 0],
-        sortable?.isDragging && "relative z-20",
-        props.dragInGroup && "ps-5",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >
@@ -2354,9 +2305,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
-            {sortable?.isDragging ? (
-              dragDestination
-            ) : (
+            {
               <span
                 className={cn(
                   "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
@@ -2448,8 +2397,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
-            )}
-            {props.sweepAction !== null ? dragDestination : null}
+            }
+            {sweepBadge}
           </div>
           {middleFolds ? null : (
             <div

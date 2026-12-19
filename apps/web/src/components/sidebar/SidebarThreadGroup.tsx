@@ -251,6 +251,8 @@ export function SidebarThreadGroup(props: {
   draggable: boolean;
   /** The drag left the list, so the heading stays in place. */
   contextDrag: boolean;
+  /** A drop now puts the dragged thread in this group. */
+  isDropTarget: boolean;
   onToggle: () => void;
   onSettle: () => void;
   timestampFormat: TimestampFormat;
@@ -347,6 +349,7 @@ export function SidebarThreadGroup(props: {
   return (
     <li
       ref={setNodeRef}
+      data-sidebar-item={id}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
         "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
@@ -361,7 +364,6 @@ export function SidebarThreadGroup(props: {
       style={{
         transform: props.contextDrag ? undefined : CSS.Translate.toString(transform),
         transition,
-        visibility: !dragging && transform?.scaleY === 0 ? "hidden" : undefined,
       }}
       // React bubbles events from the portaled menu here; only the heading's own DOM counts.
       onPointerDown={(event) => {
@@ -395,6 +397,7 @@ export function SidebarThreadGroup(props: {
           active
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
+          props.isDropTarget && "bg-sidebar-row-hover ring-1 ring-inset ring-primary/70",
         )}
       >
         <ChevronDownIcon

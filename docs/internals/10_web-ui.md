@@ -70,6 +70,13 @@ in its folder, where its own key places it. Neighbours at a folder edge are out 
 folder drop is first placed beside its folder neighbour in the whole Active order
 ([`resolveSidebarFolderDropTarget`](../../apps/web/src/components/Sidebar.logic.ts)).
 
+A dragged thread moves no row. The drop target comes from the pointer's place in the row drawn under
+it, so a row that shifted to open a gap would leave the pointer and the drop would change under a still
+hand. This is also why dnd-kit's collision detection and sorting strategy serve only group headings.
+The line and the drop read one resolved target. The slot below the last thread of a group and the slot
+above the next row are the same place in the list but differ in group, so the resolver takes the row and
+the side, never an index.
+
 ## Thread pop-out windows
 
 A pop-out is an empty `about:blank` window that the main page draws into with a React portal

@@ -87,7 +87,10 @@ export class SidebarPointerSensor {
       this.document.addEventListener("click", this.suppressClick, { capture: true });
       this.document.addEventListener("selectionchange", this.clearSelection);
       this.clearSelection();
-      this.props.onStart(this.coordinates());
+      // The move that starts a drag already picks a target, which reads the render of the start.
+      if (this.props.options.commitReleasePosition)
+        flushSync(() => this.props.onStart(this.coordinates()));
+      else this.props.onStart(this.coordinates());
     }
     if (this.phase === "dragging") {
       if (event.cancelable) event.preventDefault();

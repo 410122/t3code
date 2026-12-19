@@ -1,20 +1,18 @@
-import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/core";
+import type { CollisionDetection, Modifier } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
+  isSidebarShelfHeader,
+  isTimeSorted,
   resolveSidebarDropTarget,
   sidebarListItemId,
-  sidebarMarkerId,
+  type SidebarDropPlace,
+  type SidebarDropPoint,
   type SidebarListItem,
-  type SidebarListMarker,
-  type SidebarNesting,
-  type SidebarSection,
 } from "./Sidebar.logic";
 
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
-const hidden = { ...stationary, scaleY: 0 };
 // A row re-renders when its transform is a new object. Most rows keep their offset when the drop
-// slot changes, so each offset has one object. A new indentation resizes the dragged row, dnd-kit then
-// measures the list again, and float noise in those rects would move every row by a hair.
+// slot changes, so each offset has one object.
 const offsets = new Map<number, typeof stationary>([[0, stationary]]);
 function offsetBy(distance: number) {
   const y = Math.round(distance * 100) / 100;
@@ -27,14 +25,8 @@ function offsetBy(distance: number) {
 }
 type Row = Exclude<SidebarListItem, { kind: "marker" }>;
 type Layout = Parameters<SortingStrategy>[0];
-const isShelfHeader = (item: SidebarListItem | undefined) =>
-  item?.kind === "marker" &&
-  (item.marker === "working-header" ||
-    item.marker === "snoozed-header" ||
-    item.marker === "settled-header");
-
 const endsSection = (item: SidebarListItem) =>
-  item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
+  item.kind === "marker" && (item.marker === "pinned-divider" || isSidebarShelfHeader(item));
 
 /**
  * The row a dragged group is over. A heading and its member rows move as one block, which can be
@@ -105,315 +97,36 @@ export function restrictCarriedRowsToScrollContent(
   return transform.y > maximumY ? { ...transform, y: maximumY } : transform;
 }
 
-/**
- * Which side of the Pinned and Active boundary the drag is on, from how the pointer crossed it. It
- * lasts for the drag: the detector updates it, and a new detector takes over where the last one was.
- */
-export interface SidebarDragBoundaryState {
-  /** Where the pointer was last. */
-  y: number | null;
-  top?: number;
-  section?: "pinned" | "active";
-  /** The drag is over a row it cannot move to, such as one in another project's folder. */
-  away?: boolean;
-}
-
+/** Moves a group by its heading. A dragged thread leaves every row in place and picks no row here. */
 export function createSidebarCollisionDetection(
+  items: readonly SidebarListItem[],
   isValidTarget: (id: string) => boolean,
-  options: {
-    items?: readonly SidebarListItem[];
-    boundary?: SidebarDragBoundaryState;
-    /** Whether a row is out of the drag's reach. Sideways movement does not count over one. */
-    isAway?: (id: string) => boolean;
-  } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
-  const { items, boundary: crossing = { y: null } } = options;
-  const dividerId = sidebarMarkerId("pinned-divider");
-  const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
-  const shelf = items?.findIndex(isShelfHeader) ?? -1;
-  const shelfId = items && shelf >= 0 ? sidebarListItemId(items[shelf]!) : null;
+  const valid = (id: string) => {
+    const known = validity.get(id) ?? isValidTarget(id);
+    validity.set(id, known);
+    return known;
+  };
   return (args) => {
-    const { active, pointerCoordinates: pointer, droppableRects: rects, collisionRect } = args;
-    const source = items?.find(
-      (item): item is Row => item.kind !== "marker" && item.key === active.id,
-    );
-    const boundary = args.droppableContainers
-      .find((container) => container.id === dividerId)
-      ?.node.current?.querySelector(".sidebar-drag-boundary-label")
-      ?.getBoundingClientRect();
-    let nearest: string | number | undefined;
-    const valid = (id: string) => {
-      const known = validity.get(id) ?? isValidTarget(id);
-      validity.set(id, known);
-      return known;
-    };
-    if (items && source?.kind === "group")
-      return [{ id: groupDragOver(items, source, args, valid) }];
-    if (items && pointer && boundary && source && divider >= 0) {
-      let section = crossing.section ?? (source.section === "pinned" ? "pinned" : "active");
-      // Scroll moves the pointer through the list too. Opening a gap moves only the label.
-      const top = rects.get(sidebarMarkerId("pinned-header"))?.top ?? 0;
-      const delta = pointer.y - (crossing.y ?? pointer.y) - (top - (crossing.top ?? top));
-      crossing.y = pointer.y;
-      crossing.top = top;
-      if (delta < 0 && pointer.y <= boundary.bottom) section = "pinned";
-      else if (delta > 0 && pointer.y >= boundary.top) section = "active";
-      crossing.section = section;
-
-      const shelfTop =
-        shelfId === null
-          ? undefined
-          : args.droppableContainers
-              .find((container) => container.id === shelfId)
-              ?.node.current?.getBoundingClientRect().top;
-      // The divider itself is a slot on the far side of the source.
-      const firstActive = divider + (source.section === "pinned" ? 0 : 1);
-      const from = section === "pinned" ? 0 : firstActive;
-      const fromShelf = source.section === "settled" || source.section === "snoozed";
-      const to = section === "pinned" ? firstActive : shelf + (fromShelf ? 1 : 0);
-      if (section === "pinned" || (shelfTop !== undefined && pointer.y < shelfTop)) {
-        const y = collisionRect.top + collisionRect.height / 2;
-        let distance = Infinity;
-        for (let i = from; i < to; i++) {
-          const id = sidebarListItemId(items[i]!);
-          const rect = rects.get(id);
-          if (!rect) continue;
-          const next = Math.abs(rect.top + rect.height / 2 - y);
-          if (next > distance) break;
-          nearest = id;
-          distance = next;
-        }
-      }
-    }
-    nearest ??= closestCenter(args)[0]?.id;
-    if (nearest === undefined) return [];
-    crossing.away = options.isAway?.(String(nearest)) ?? false;
-    if (nearest === active.id) return [{ id: nearest }];
-    return [{ id: valid(String(nearest)) ? nearest : active.id }];
+    const source = items.find((item) => item.kind === "group" && item.key === args.active.id);
+    return source?.kind === "group" ? [{ id: groupDragOver(items, source, args, valid) }] : [];
   };
 }
 
-export function createSidebarSortingStrategy(input: {
-  items: readonly SidebarListItem[];
-  enabled?: boolean;
-  settledOrder: readonly string[];
-  settledExpanded: boolean;
-  settledVisibleCount?: number;
-  routeThreadKey?: string | null;
-  snoozedThreadCount?: number;
-  cardHeight?: number;
-  slimHeight?: number;
-  /** Places a dragged thread at the level the drop gives it, with the threads it carries below. */
-  nesting?: SidebarNesting;
-}): SortingStrategy {
-  if (input.enabled === false) return () => stationary;
-  const { items } = input;
-  const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
-  let previous: Pick<Layout, "rects" | "activeIndex" | "overIndex"> | undefined;
-  let transforms: ReturnType<SortingStrategy>[] = [];
-
-  function project({ rects, activeIndex, overIndex }: Layout) {
-    const active = items[activeIndex];
-    const over = items[overIndex] ?? active;
-    if (!active || active.kind === "marker" || !over || !rects[0]) return [];
-    const target = resolveSidebarDropTarget(
-      items,
-      active.key,
-      sidebarListItemId(over),
-      input.nesting,
-    );
-    if (!target) return [];
-    // A heading drags its members with it, and a thread the threads nested below it.
-    const block: Row[] = [active];
-    if (active.kind === "group") {
-      for (const item of items.slice(activeIndex + 1)) {
-        if (item.kind !== "thread" || item.group !== active.group) break;
-        block.push(item);
-      }
-    }
-    for (const item of items) {
-      if (item.kind === "thread" && target.carries?.has(item.key)) block.push(item);
-    }
-    const groups: Record<SidebarSection, Row[]> = {
-      pinned: [],
-      active: [],
-      working: [],
-      snoozed: [],
-      settled: [],
-    };
-    let cardHeight = input.cardHeight;
-    let slimHeight = input.slimHeight;
-    let headerScale: number | undefined;
-    for (const [index, item] of items.entries()) {
-      if (item.kind === "marker") {
-        if (isShelfHeader(item)) {
-          const height = rects[index]?.height;
-          if (height) headerScale ??= height / 32;
-        }
-        continue;
-      }
-      if (item.kind === "thread" && item.hidden) continue;
-      // Rows under a group heading have their own height.
-      if (item.kind === "thread" && item.group === undefined) {
-        if (item.section === "pinned" || item.section === "active" || item.section === "working")
-          cardHeight ??= rects[index]?.height;
-        else slimHeight ??= rects[index]?.height;
-      }
-      // A heading whose last listed member is leaving has no row after the drop.
-      const emptied =
-        item.kind === "group" &&
-        active.kind === "thread" &&
-        active.group === item.group &&
-        active.section === item.section &&
-        target.group !== item.group &&
-        !items.some(
-          (other) =>
-            other.kind === "thread" &&
-            other !== active &&
-            other.group === item.group &&
-            other.section === item.section,
-        );
-      if (!block.includes(item) && !emptied) groups[item.section].push(item);
-    }
-    const scale =
-      slimHeight !== undefined ? slimHeight / 36 : (headerScale ?? (cardHeight ?? 82) / 82);
-    cardHeight ??= 82 * scale;
-    slimHeight ??= 36 * scale;
-    const group = groups[target.section];
-    const order = target.section === "settled" ? input.settledOrder : target.rows;
-    const ranks = new Map(order.map((key, index) => [key, index]));
-    const rank = ranks.get(active.key) ?? Number.POSITIVE_INFINITY;
-    // The settled order has no headings. There, a thread that sorts first in a group goes above it.
-    let index = group.findIndex(
-      (item) =>
-        (ranks.get(item.key) ?? (item.kind === "group" ? -1 : Number.POSITIVE_INFINITY)) > rank,
-    );
-    const heading = group[index - 1];
-    if (target.section === "settled" && heading?.kind === "group" && heading.group !== target.group)
-      index -= 1;
-    group.splice(
-      index < 0 ? group.length : index,
-      0,
-      ...block.flatMap((item) =>
-        item.kind === "thread" && item.hidden ? [] : [{ ...item, section: target.section }],
-      ),
-    );
-    const settledOrder = (
-      input.settledOrder.length > 0 ? input.settledOrder : groups.settled.map((item) => item.key)
-    ).filter((key) => key !== active.key || target.section === "settled");
-    const visible = input.settledExpanded
-      ? settledOrder.slice(0, input.settledVisibleCount ?? settledOrder.length)
-      : [];
-    const routeKey = input.routeThreadKey;
-    if (routeKey && settledOrder.includes(routeKey) && !visible.includes(routeKey)) {
-      visible.push(routeKey);
-    }
-    // The settled order names threads only, so a shelf with group headings keeps its rows as listed.
-    if (!groups.settled.some((item) => item.kind === "group")) {
-      groups.settled = visible.map((key) => ({ kind: "thread", key, section: "settled" }));
-    }
-    const projected: SidebarListItem[] = [];
-    const marker = (name: SidebarListMarker) => projected.push({ kind: "marker", marker: name });
-    const section = (name: "active" | "settled") => {
-      if (groups[name].length > 0) projected.push(...groups[name]);
-      else marker(`${name}-placeholder`);
-    };
-    marker("pinned-header");
-    projected.push(...groups.pinned);
-    marker("pinned-divider");
-    section("active");
-    if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
-      marker("working-header");
-      projected.push(...groups.working);
-    }
-    if (
-      groups.snoozed.length > 0 ||
-      ((active.section !== "snoozed" || (input.snoozedThreadCount ?? 0) > 1) &&
-        items.some((item) => item.kind === "marker" && item.marker === "snoozed-header"))
-    ) {
-      marker("snoozed-header");
-      projected.push(...groups.snoozed);
-    }
-    marker("settled-header");
-    section("settled");
-    const heights = projected.map((item) => {
-      const index = indices.get(sidebarListItemId(item));
-      const rect = index === undefined ? undefined : rects[index];
-      const fallback =
-        item.kind === "thread" &&
-        item.group === undefined &&
-        (item.section === "pinned" || item.section === "active" || item.section === "working")
-          ? cardHeight
-          : slimHeight;
-      const moved =
-        item.kind === "thread" && item.key === active.key && active.section !== item.section;
-      if (
-        item.kind === "marker" &&
-        (item.marker === "pinned-header" || item.marker === "pinned-divider")
-      ) {
-        // Each boundary cancels the list's 1px gap with a negative margin.
-        return (rect?.height ?? 0) - 1;
-      }
-      // A group drag shows no drop hints, so its placeholders keep their empty height.
-      return item.kind === "marker" && item.marker.endsWith("placeholder")
-        ? active.kind === "group"
-          ? (rect?.height ?? 0)
-          : slimHeight
-        : moved
-          ? fallback
-          : (rect?.height ?? fallback);
-    });
-    const firstShelf = items.findIndex(isShelfHeader);
-    const shelfRect = rects[firstShelf];
-    // Collapsed group members mount no row, so their rects are holes.
-    const beforeShelf = rects.slice(0, firstShelf).findLast(Boolean);
-    const lastRect = rects.findLast(Boolean);
-    let shelfSpace =
-      shelfRect && beforeShelf && lastRect && shelfRect.top > beforeShelf.bottom + 1
-        ? Math.max(
-            0,
-            lastRect.bottom - rects[0].top - heights.reduce((sum, height) => sum + height + 1, -1),
-          )
-        : 0;
-    const result = items.map(() => hidden);
-    let top = rects[0].top;
-    for (const [projectedIndex, item] of projected.entries()) {
-      if (isShelfHeader(item)) {
-        top += shelfSpace;
-        shelfSpace = 0;
-      }
-      const index = indices.get(sidebarListItemId(item));
-      const rect = index === undefined ? undefined : rects[index];
-      if (index !== undefined && rect) result[index] = offsetBy(top - rect.top);
-      top += heights[projectedIndex]! + 1;
-    }
-    result[activeIndex] = stationary;
-    return result;
-  }
-
-  return (args) => {
-    if (
-      previous?.rects !== args.rects ||
-      previous.activeIndex !== args.activeIndex ||
-      previous.overIndex !== args.overIndex
-    ) {
-      previous = args;
-      transforms = project(args);
-    }
-    return transforms[args.index] ?? stationary;
-  };
-}
-
-/**
- * Moves rows within the sidebar that lists project folders. A folder's rows, like Pinned, follow
- * one another in the list, and a drop never leaves them, so only they shift. The folder headers
- * between them keep their place.
- */
-export function createSidebarFolderSortingStrategy(
+/** Which side of the row under it a dragged heading lands on: past it, the way the drag goes. */
+export function sidebarGroupDropPoint(
   items: readonly SidebarListItem[],
-  /** The rows of the folder or of Pinned, in the order the drop gives them. */
-  resolveTarget: (activeKey: string, overKey: string) => { rows: readonly string[] } | null,
+  heading: string,
+  overId: string,
+): SidebarDropPoint {
+  const indexOf = (id: string) => items.findIndex((item) => sidebarListItemId(item) === id);
+  return { id: overId, place: indexOf(overId) > indexOf(heading) ? "after" : "before" };
+}
+
+/** Opens the slot a dragged group lands in. Its section's rows shift, and nothing else does. */
+export function createSidebarGroupSortingStrategy(
+  items: readonly SidebarListItem[],
 ): SortingStrategy {
   const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
   let previous: Pick<Layout, "rects" | "activeIndex" | "overIndex"> | undefined;
@@ -423,9 +136,10 @@ export function createSidebarFolderSortingStrategy(
     const active = items[activeIndex];
     const over = items[overIndex];
     const result: ReturnType<SortingStrategy>[] = [];
-    if (!active || !over) return result;
-    const target = resolveTarget(sidebarListItemId(active), sidebarListItemId(over));
-    // Rows a collapsed thread hides have no rect.
+    if (active?.kind !== "group" || !over) return result;
+    const point = sidebarGroupDropPoint(items, active.key, sidebarListItemId(over));
+    const target = resolveSidebarDropTarget(items, active.key, point);
+    // Rows a collapsed thread or group hides have no rect.
     const order = (target?.rows ?? []).flatMap((key) => {
       const index = indices.get(key);
       return index !== undefined && rects[index] ? [index] : [];
@@ -451,4 +165,81 @@ export function createSidebarFolderSortingStrategy(
     }
     return transforms[args.index] ?? stationary;
   };
+}
+
+/**
+ * Which part of the row at `point` a dragged thread is over. The middle half of a thread takes it
+ * in, and the quarter at each edge is the slot there. `depth` is how far down the row the pointer
+ * is, from 0 to 1.
+ */
+export function sidebarDropPlace(
+  items: readonly SidebarListItem[],
+  activeKey: string,
+  overId: string,
+  depth: number,
+): SidebarDropPlace | null {
+  const index = items.findIndex((item) => sidebarListItemId(item) === overId);
+  const over = items[index];
+  if (!over) return null;
+  const edge = depth < 0.25 ? "before" : depth >= 0.75 ? "after" : null;
+  if (over.kind === "thread") {
+    // Over its own row the drag only picks a level.
+    if (over.key === activeKey) return "before";
+    const active = items.find((item) => item.kind === "thread" && item.key === activeKey);
+    const ownTime =
+      active?.kind === "thread" && active.section === over.section && isTimeSorted(over.section);
+    return ownTime ? "into" : (edge ?? "into");
+  }
+  if (over.kind === "group") {
+    if (edge !== "after") return edge ?? "into";
+    const next = items.slice(index + 1).find((item) => item.kind !== "thread" || !item.hidden);
+    // The slot under an open group's heading is in the group, and so is the heading.
+    return next?.kind === "thread" && next.group === over.group ? "into" : "after";
+  }
+  if (over.marker === "pinned-divider") return depth < 0.5 ? "before" : "after";
+  if (!isSidebarShelfHeader(over)) return "after";
+  // The first shelf's header ends Active, in a list with no room between the two.
+  const first = items.findIndex(isSidebarShelfHeader) === index;
+  return first && (over.marker !== "settled-header" || edge === "before") ? "before" : "after";
+}
+
+/** The list item drawn at `y`, and how far down it that is. */
+export function sidebarItemAt(list: HTMLElement, y: number): { id: string; depth: number } | null {
+  const viewport = list.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect();
+  const visibleY = viewport ? Math.min(Math.max(y, viewport.top), viewport.bottom - 1) : y;
+  const rows = list.children;
+  const idAt = (index: number) => (rows[index] as HTMLElement | undefined)?.dataset.sidebarItem;
+  // Rows are in order down the list, so a search reads a few of them, not every one.
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (rows[middle]!.getBoundingClientRect().top <= visibleY) low = middle + 1;
+    else high = middle;
+  }
+  const next = (from: number) => {
+    for (let index = from; index < rows.length; index += 1) {
+      const id = idAt(index);
+      if (id !== undefined) return { id, depth: 0 };
+    }
+    return null;
+  };
+  let index = low - 1;
+  while (index >= 0 && idAt(index) === undefined && rows[index]!.clientHeight === 0) index -= 1;
+  const id = idAt(index);
+  if (id === undefined) {
+    // A control under the rows of a project folder ends them. Anything else comes before a row.
+    const above = idAt(index - 1);
+    const isFolder = (rows[index] as HTMLElement | undefined)?.hasAttribute("data-sidebar-folder");
+    return above === undefined || isFolder ? next(index + 1) : { id: above, depth: 1 };
+  }
+  const rect = rows[index]!.getBoundingClientRect();
+  if (visibleY > rect.bottom + 1) {
+    // A shelf at the bottom of a short list leaves free space above it, which ends the rows there.
+    let below = index + 1;
+    while (idAt(below) === undefined && rows[below]?.clientHeight === 0) below += 1;
+    const shelf = idAt(below);
+    return shelf === undefined ? { id, depth: 1 } : { id: shelf, depth: 0 };
+  }
+  return { id, depth: rect.height > 0 ? (visibleY - rect.top) / rect.height : 1 };
 }

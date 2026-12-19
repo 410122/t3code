@@ -30,6 +30,9 @@ import {
   resolveSidebarReorderableThreadKeys,
   sortPinnedThreadsForSidebar,
   shouldNavigateAfterThreadPark,
+  sidebarListItemId,
+  type SidebarDropPlace,
+  type SidebarDropPoint,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarNesting,
@@ -585,6 +588,21 @@ describe("Working shelf (beta)", () => {
       key,
       section,
     });
+    /** Below a row under the dragged one, and above a row over it. */
+    const sideOf = (
+      list: readonly SidebarListItem[],
+      drag: string,
+      id: string,
+    ): SidebarDropPoint => {
+      const indexOf = (key: string) => list.findIndex((item) => sidebarListItemId(item) === key);
+      return { id, place: indexOf(id) > indexOf(drag) ? "after" : "before" };
+    };
+    const beside = (
+      list: readonly SidebarListItem[],
+      drag: string,
+      id: string,
+      nesting?: SidebarNesting,
+    ) => resolveSidebarDropTarget(list, drag, sideOf(list, drag, id), nesting);
     const items: readonly SidebarListItem[] = [
       marker("pinned-header"),
       row("p1", "pinned"),
@@ -610,8 +628,8 @@ describe("Working shelf (beta)", () => {
     });
 
     it("never drops into the Working shelf, and keeps it out of the inbox order", () => {
-      expect(resolveSidebarDropTarget(items, "a1", "w1")).toBeNull();
-      expect(resolveSidebarDropTarget(items, "p1", "a2")).toMatchObject({
+      expect(beside(items, "a1", "w1")).toBeNull();
+      expect(beside(items, "p1", "a2")).toMatchObject({
         section: "active",
         pinnedOrder: [],
         activeOrder: ["a1", "a2", "p1"],
@@ -635,24 +653,12 @@ describe("Working shelf (beta)", () => {
       ];
 
       it("moves a parent together with its forks", () => {
-        expect(resolveSidebarDropTarget(grouped, "p", "r", nesting)?.pinnedOrder).toEqual([
-          "q",
-          "g",
-          "r",
-          "p",
-          "f",
-        ]);
+        expect(beside(grouped, "p", "r", nesting)?.pinnedOrder).toEqual(["q", "g", "r", "p", "f"]);
       });
 
       it("never drops a parent inside another group", () => {
-        expect(resolveSidebarDropTarget(grouped, "p", "q", nesting)?.pinnedOrder).toEqual([
-          "q",
-          "g",
-          "p",
-          "f",
-          "r",
-        ]);
-        expect(resolveSidebarDropTarget(grouped, "a", "g", nesting)?.pinnedOrder).toEqual([
+        expect(beside(grouped, "p", "q", nesting)?.pinnedOrder).toEqual(["q", "g", "p", "f", "r"]);
+        expect(beside(grouped, "a", "g", nesting)?.pinnedOrder).toEqual([
           "p",
           "f",
           "q",
@@ -689,7 +695,7 @@ describe("Working shelf (beta)", () => {
         expect(assignments[0]!.orderKey > "t").toBe(true);
       });
 
-      it("carries forks inside a thread group and leaves them when the parent leaves it", () => {
+      it("carries forks inside a thread group and out of it", () => {
         const member = (key: string): SidebarListItem => ({
           kind: "thread",
           key,
@@ -707,13 +713,14 @@ describe("Working shelf (beta)", () => {
           row("b", "active"),
           marker("settled-header"),
         ];
-        expect(resolveSidebarDropTarget(items, "p", "q", nesting)).toMatchObject({
+        expect(beside(items, "p", "q", nesting)).toMatchObject({
           group: "G",
           activeOrder: ["q", "p", "f", "a", "b"],
         });
-        expect(resolveSidebarDropTarget(items, "p", "b", nesting)).toMatchObject({
+        expect(beside(items, "p", "b", nesting)).toMatchObject({
           group: null,
-          activeOrder: ["f", "q", "a", "b", "p"],
+          carries: ["f"],
+          activeOrder: ["q", "a", "b", "p", "f"],
         });
       });
     });
@@ -765,6 +772,8 @@ describe("Working shelf (beta)", () => {
           readonly supported?: boolean;
           /** How far right of its start the pointer is. One level is 16 pixels wide. */
           readonly right?: number;
+          /** Which part of `over` takes the drop. Left out, the side that the drag comes to last. */
+          readonly place?: SidebarDropPlace;
         } = {},
       ) => {
         const byKey = new Map(rows.map((entry) => [entry.key, entry]));
@@ -802,8 +811,15 @@ describe("Working shelf (beta)", () => {
           marker("settled-header"),
           ...itemsOf("settled"),
         ];
-        const target = resolveSidebarDropTarget(items, drag, over, nesting);
+        const point = options.place
+          ? { id: over, place: options.place }
+          : sideOf(items, drag, over);
+        const target = resolveSidebarDropTarget(items, drag, point, nesting);
         if (target === null) return null;
+        // Threads nested under the dragged one follow it to another section.
+        const follows = new Set(
+          target.section === byKey.get(drag)!.section ? [] : (target.carries ?? []),
+        );
         const keys = new Map(
           rows.map((entry, index) => [
             entry.key,
@@ -818,6 +834,7 @@ describe("Working shelf (beta)", () => {
           activeKey: drag,
           activeSection: byKey.get(drag)!.section,
           target,
+          carried: [...follows],
           pinnedOrder: orderOf("pinned"),
           pinnedKeysById: keys,
           reorderableKeys: new Set(byKey.keys()),
@@ -836,7 +853,8 @@ describe("Working shelf (beta)", () => {
           sortPinnedThreadsByOrderKey(
             [...byKey.values()]
               .filter(
-                ({ key, section }) => (key === drag ? target.section : section) === target.section,
+                ({ key, section }) =>
+                  key === drag || follows.has(key) || section === target.section,
               )
               .map(({ key, environmentId }) => ({
                 id: id(key),
@@ -913,6 +931,114 @@ describe("Working shelf (beta)", () => {
       });
 
       it.each([
+        { name: "the first thread of the list, on the next one", drag: "A", over: "P" },
+        { name: "a thread on the one above", list: "A B C", drag: "B", over: "A", to: "A >B C" },
+        {
+          name: "a nested thread on its sibling",
+          list: "P >E >F B",
+          drag: "F",
+          over: "E",
+          to: "P >E >>F B",
+        },
+        {
+          name: "a nested thread on one in another list",
+          list: "P >F Y >X >>Z B",
+          drag: "F",
+          over: "X",
+          to: "P Y >X >>Z >>F B",
+        },
+        {
+          name: "a family",
+          list: "P >F >>G A >B",
+          drag: "P",
+          over: "A",
+          to: "A >B >P >>F >>>G",
+        },
+        {
+          name: "a thread on its display parent, to the end of the list",
+          list: "P >F >G B",
+          drag: "F",
+          over: "P",
+          to: "P >G >F B",
+          saves: undefined,
+        },
+        {
+          name: "a thread on one that hides its list",
+          list: "A Y >(X) >>(Z) B",
+          drag: "A",
+          over: "Y",
+          to: "Y >X >>Z >A B",
+        },
+        {
+          name: "a pinned family on an active thread",
+          list: "A >B C",
+          pinned: "P >F >>G Q",
+          drag: "P",
+          over: "A",
+          to: "A >B >P >>F >>>G C",
+          wrote: ["P", "F", "G"],
+        },
+        {
+          name: "an active family on a pinned thread",
+          list: "A >B C",
+          pinned: "P >F Q",
+          drag: "A",
+          over: "P",
+          to: "P >F >A >>B Q",
+          wrote: ["A", "B"],
+        },
+        {
+          name: "a settled thread on an active one",
+          list: "A C",
+          settled: "S T",
+          drag: "S",
+          over: "A",
+          to: "A >S C",
+        },
+      ])(
+        "nests $name",
+        ({
+          list = "A P >F B",
+          pinned,
+          settled,
+          drag,
+          over,
+          to = "P >F >A B",
+          wrote = [drag],
+          ...row
+        }) => {
+          const rows = listOf(list, pinned, settled);
+          const saves = "saves" in row ? row.saves : over;
+          // Sideways movement picks a level between rows, and changes nothing on a row.
+          for (const right of [0, -64, 64]) {
+            expect(drop(rows, drag, over, { place: "into", right })).toEqual({
+              list: to,
+              wrote,
+              saves,
+            });
+          }
+        },
+      );
+
+      it("nests a settled thread under another one in place", () => {
+        const rows = listOf("A", "", "S T >U");
+        expect(drop(rows, "S", "T", { place: "into" })).toMatchObject({ wrote: [], saves: "T" });
+        expect(drop(rows, "U", "T", { place: "into" })).toMatchObject({ saves: undefined });
+        expect(drop(rows, "S", "T")).toBeNull();
+      });
+
+      it("refuses to nest where the server or the thread cannot take it", () => {
+        const into = { place: "into" } as const;
+        const rows = listOf("P >F >>G B R@", "");
+        expect(drop(rows, "P", "P", into)).toBeNull();
+        expect(drop(rows, "P", "G", into)).toBeNull();
+        expect(drop(rows, "P", "R", into)).toBeNull();
+        expect(drop(rows, "P", "B", { ...into, supported: false })).toBeNull();
+        // Its fork lists flat in another section, so the cycle does not show in the list.
+        expect(drop(listOf("F B", "P"), "P", "F", { ...into, saved: { F: "P" } })).toBeNull();
+      });
+
+      it.each([
         // One step nests a thread that is not a fork, in its own place or in another.
         { list: "A B C", drag: "B", over: "B", right: 16, to: "A >B C", saves: "A" },
         { list: "A B C", drag: "A", over: "B", right: 16, to: "B >A C", saves: "B" },
@@ -961,7 +1087,7 @@ describe("Working shelf (beta)", () => {
         expect(drop(rows, "F", "B", { right: -16 })).toMatchObject({ list: "A F B", saves: null });
         expect(drop(rows, "F", "B", { right: 16 })).toMatchObject({ list: "A >F B", saves: "A" });
         // Settled has no order of its own to place a thread in.
-        expect(drop(rows, "T", "T", { right: 16 })).toMatchObject({ saves: undefined, wrote: [] });
+        expect(drop(rows, "T", "T", { right: 16 })).toBeNull();
       });
 
       it("keeps a thread that is not a fork at the top level outside nested lists", () => {
@@ -984,11 +1110,7 @@ describe("Working shelf (beta)", () => {
       });
 
       it("never nests a thread under itself, its descendants, or another machine's thread", () => {
-        expect(drop(listOf("P >F >>C >>D"), "F", "C")).toEqual({
-          list: "P >F >>C >>D",
-          wrote: [],
-          saves: undefined,
-        });
+        expect(drop(listOf("P >F >>C >>D"), "F", "C")).toBeNull();
         // P is pinned, so its fork F lists flat in Active with a list of its own.
         const rows = listOf("F >X >Z B", "P");
         expect(drop(rows, "P", "Z", { saved: { F: "P" } })).toEqual({
@@ -1052,6 +1174,7 @@ describe("Working shelf (beta)", () => {
           /** A row of the folder that "Show more" hides. */
           readonly unlisted?: string;
           readonly right?: number;
+          readonly place?: SidebarDropPlace;
         } = {},
       ) => {
         const activeOrder = order.split(" ");
@@ -1086,7 +1209,14 @@ describe("Working shelf (beta)", () => {
           activeOrder,
           pinnedOrder: [],
           activeKey: drag,
-          overKey: over,
+          activeSection: "active",
+          point: options.place
+            ? { id: over, place: options.place }
+            : sideOf(
+                shown.map(({ thread }) => row(thread.id, "active")),
+                drag,
+                over,
+              ),
           groupOf,
           nesting: {
             parents: new Map(
@@ -1173,6 +1303,35 @@ describe("Working shelf (beta)", () => {
           saves: undefined,
         });
         expect(dropInFolder("x1 x2 x3 x4", "x4", "x2", { groups })).toBeNull();
+      });
+
+      it("nests a thread in a project folder under any other one there", () => {
+        const into = { place: "into" } as const;
+        expect(dropInFolder("x1 y1 x2 y2 x3", "x1", "x3", into)).toEqual({
+          list: "x2 x3 >x1",
+          wrote: ["x1"],
+          saves: "x3",
+        });
+        expect(dropInFolder("x1 y1 x2 x3", "x1", "y1", into)).toBeNull();
+        // It takes the group of the thread it lands under, which the folder does not draw.
+        const target = resolveSidebarFolderDropTarget({
+          folder: ["x1", "x2", "x3"].map((key) => row(key, "active")),
+          unlisted: new Set(),
+          activeOrder: ["x1", "y1", "x2", "x3"],
+          pinnedOrder: ["p"],
+          activeKey: "p",
+          activeSection: "pinned",
+          point: { id: "x1", place: "into" },
+          groupOf: (key) => (key === "x3" || key === "p" ? null : "G"),
+          nesting: savedNesting({}, () => true),
+        });
+        expect(target).toMatchObject({
+          section: "active",
+          group: "G",
+          parent: "x1",
+          activeOrder: ["x1", "p", "y1", "x2", "x3"],
+          siblings: ["x1", "p", "y1", "x2"],
+        });
       });
 
       it("takes a thread out of a list that a project folder's preview hides", () => {
@@ -1266,9 +1425,33 @@ describe("Working shelf (beta)", () => {
         { name: "between members", drag: "a", over: "g2", group: "G", order: "g1 a g2" },
         { name: "out of its group", drag: "g2", over: "b", group: null, order: "b g2 c" },
         { name: "last in its own group", drag: "g1", over: "g2", group: "G", order: "g2 g1 h1" },
-        { name: "on a collapsed heading", drag: "c", over: "heading:H", group: "H", order: "c h1" },
-      ])("a thread dropped $name ends in group $group", ({ drag, over, group, order }) => {
-        const target = resolveSidebarDropTarget(grouped, drag, over)!;
+        {
+          name: "on a collapsed heading",
+          drag: "c",
+          over: "heading:H",
+          place: "into" as const,
+          group: "H",
+          order: "c h1",
+        },
+        {
+          name: "below the last member",
+          drag: "a",
+          over: "g2",
+          place: "after" as const,
+          group: "G",
+          order: "g1 g2 a",
+        },
+        {
+          name: "above the row after its group",
+          drag: "g2",
+          over: "a",
+          place: "before" as const,
+          group: null,
+          order: "g1 h1 g2 a",
+        },
+      ])("a thread dropped $name ends in group $group", ({ drag, over, place, group, order }) => {
+        const point = { ...sideOf(grouped, drag, over), ...(place ? { place } : {}) };
+        const target = resolveSidebarDropTarget(grouped, drag, point)!;
         expect(target.group).toBe(group);
         expect(target.activeOrder.join(" ")).toContain(order);
         const plan = planSidebarThreadDrop({
@@ -1318,7 +1501,7 @@ describe("Working shelf (beta)", () => {
           ["g3", "h"],
           ["a", "t"],
         ]);
-        const target = resolveSidebarDropTarget(list, "g3", "g2", nesting)!;
+        const target = beside(list, "g3", "g2", nesting)!;
         expect(target).toMatchObject({ group: "G", parent: "g1", level: 1, savesParent: true });
         const plan = planSidebarThreadDrop({
           activeKey: "g3",
@@ -1337,31 +1520,56 @@ describe("Working shelf (beta)", () => {
       });
 
       it.each([
-        { name: "from below", drag: "a", over: "a" },
-        { name: "from a later group", drag: "h1", over: "heading:H" },
-        { name: "from above", drag: "e1", over: "g2" },
-      ])("nests under the last member of another group $name", ({ drag, over }) => {
+        { drag: "a", over: "g1", joined: "G" },
+        { drag: "g2", over: "g1", joined: "G" },
+        { drag: "g1", over: "a", joined: null },
+        { drag: "g1", over: "h1", joined: "H" },
+        { drag: "h1", over: "g2", joined: "G" },
+      ])("nests $drag under $over and takes its group", ({ drag, over, joined }) => {
         const list = [
           marker("pinned-divider"),
-          heading("E"),
-          member("e1", "E"),
           heading("G"),
           member("g1", "G"),
+          member("f", "G"),
           member("g2", "G"),
-          ...(drag === "a" ? [] : [heading("H"), member("h1", "H")]),
+          heading("H"),
+          member("h1", "H"),
           row("a", "active"),
           marker("settled-header"),
         ];
-        const nesting = savedNesting({}, () => true);
-        expect(resolveSidebarDropTarget(list, drag, over, { ...nesting, steps: 1 })).toMatchObject({
-          group: "G",
-          parent: "g2",
-          level: 1,
-          savesParent: true,
-          above: [],
-        });
-        // Without the sideways step, the drop stays out of the group.
-        expect(resolveSidebarDropTarget(list, drag, over, nesting)?.group).not.toBe("G");
+        // "f" is nested under "g1" and goes where it goes.
+        const nesting = savedNesting({ f: "g1" }, () => true);
+        const target = resolveSidebarDropTarget(list, drag, { id: over, place: "into" }, nesting)!;
+        expect(target).toMatchObject({ group: joined, parent: over, level: 1, savesParent: true });
+        expect(target.carries).toEqual(drag === "g1" ? ["f"] : undefined);
+        const order = target.activeOrder;
+        const last = drag === "g1" ? 1 : 0;
+        const nested = over === "g1" ? ["f"] : [];
+        expect(order.slice(order.indexOf(over), order.indexOf(drag) + last + 1)).toEqual([
+          over,
+          ...nested,
+          drag,
+          ...(drag === "g1" ? ["f"] : []),
+        ]);
+      });
+
+      it.each([
+        { drag: "c", id: "a", place: "before", line: { id: "heading:H", place: "after" } },
+        { drag: "c", id: "a", place: "after", line: { id: "a", place: "after" } },
+        { drag: "c", id: sidebarMarkerId("settled-header"), place: "before", line: undefined },
+        { drag: "g2", id: "g1", place: "before", line: { id: "heading:G", place: "after" } },
+        { drag: "a", id: "g1", place: "into", line: undefined },
+      ] as const)("$drag $place $id draws its line at $line", ({ drag, id, place, line }) => {
+        const target = resolveSidebarDropTarget(
+          grouped,
+          drag,
+          { id, place },
+          {
+            ...savedNesting({}),
+            canNest: () => true,
+          },
+        )!;
+        expect(target.stays ? undefined : target.line).toEqual(line);
       });
 
       it("lists a group's flat fork under the thread that joins the group", () => {
@@ -1371,15 +1579,14 @@ describe("Working shelf (beta)", () => {
           displayParentOf: (key) => (key === "g1" ? "a" : null),
           canNest: () => true,
         };
-        const target = resolveSidebarDropTarget(grouped, "a", "g2", nesting);
+        const target = beside(grouped, "a", "g2", nesting);
         expect(target).toMatchObject({
           group: "G",
           activeOrder: ["a", "g1", "g2", "h1", "b", "c"],
           bounds: { after: "g2" },
         });
-        expect([...(target?.carries ?? [])]).toEqual(["g1"]);
         // A thread that leaves its display parent's group lists flat and keeps its saved choice.
-        const left = resolveSidebarDropTarget(grouped, "g2", "b", savedNesting({ g2: "g1" }));
+        const left = beside(grouped, "g2", "b", savedNesting({ g2: "g1" }));
         expect(left).toMatchObject({ group: null, parent: null, level: 0 });
         expect(left?.savesParent).toBeUndefined();
       });
@@ -1394,7 +1601,7 @@ describe("Working shelf (beta)", () => {
         ];
         const nesting = savedNesting({ g2: "g1" }, () => true);
         for (const steps of [-1, 1]) {
-          expect(resolveSidebarDropTarget(list, "g2", "g2", { ...nesting, steps })).toMatchObject({
+          expect(beside(list, "g2", "g2", { ...nesting, steps })).toMatchObject({
             stays: true,
           });
         }
@@ -1409,12 +1616,13 @@ describe("Working shelf (beta)", () => {
           row("below", "active"),
         ];
         // Below the visible row, the drop lands past the hidden rows that follow it.
-        expect(resolveSidebarDropTarget(collapsed("two"), "above", "two")).toMatchObject({
-          group: null,
+        expect(beside(collapsed("two"), "above", "two")).toMatchObject({
+          group: "A",
           activeOrder: ["one", "two", "three", "above", "below"],
         });
-        // Up onto a collapsed heading, the drop joins the group even with the open thread visible.
-        expect(resolveSidebarDropTarget(collapsed("three"), "below", "heading:A")).toMatchObject({
+        // On a collapsed heading, the drop joins the group even with the open thread visible.
+        const onHeading = { id: "heading:A", place: "into" } as const;
+        expect(resolveSidebarDropTarget(collapsed("three"), "below", onHeading)).toMatchObject({
           group: "A",
           activeOrder: ["above", "below", "one", "two", "three"],
         });
@@ -1461,14 +1669,14 @@ describe("Working shelf (beta)", () => {
       });
 
       it("moves a group as one block, past another group and never into it", () => {
-        expect(resolveSidebarDropTarget(grouped, "heading:G", "s1")).toBeNull();
-        expect(resolveSidebarDropTarget(grouped, "heading:G", "b")).toBeNull();
-        expect(resolveSidebarDropTarget(grouped, "g1", "heading:G")).toBeNull();
+        expect(beside(grouped, "heading:G", "s1")).toBeNull();
+        expect(beside(grouped, "heading:G", "b")).toBeNull();
+        expect(beside(grouped, "g1", "heading:G")).toBeNull();
         const open = grouped.map((item, index) =>
           index === 5 ? heading("H") : index === 6 ? member("h1", "H") : item,
         );
-        expect(resolveSidebarDropTarget(open, "h1", "heading:H")).toMatchObject({ group: null });
-        const target = resolveSidebarDropTarget(grouped, "heading:G", "heading:H")!;
+        expect(beside(open, "h1", "heading:H")).toMatchObject({ group: null });
+        const target = beside(grouped, "heading:G", "heading:H")!;
         expect(target.activeOrder).toEqual(["h1", "g1", "g2", "a", "b", "c"]);
         const assignments = planSidebarGroupMove({
           members: ["g1", "g2"],
@@ -1529,7 +1737,7 @@ describe("Working shelf (beta)", () => {
         ];
         /** Drops `drag` on `over`, and checks that the sort lists the order the drop shows. */
         const drop = (drag: string, over: string) => {
-          const target = resolveSidebarDropTarget(list, drag, over)!;
+          const target = beside(list, drag, over)!;
           const plan = planSidebarThreadDrop({
             activeKey: drag,
             activeSection: drag.startsWith("u") ? "active" : "pinned",
@@ -1573,7 +1781,7 @@ describe("Working shelf (beta)", () => {
       it("keeps the first row as a bound when a drop lands on the marker above it", () => {
         const listed = [...grouped.slice(0, 2), marker("active-placeholder"), ...grouped.slice(2)];
         const top = sidebarMarkerId("active-placeholder");
-        const target = resolveSidebarDropTarget(listed, "heading:H", top)!;
+        const target = beside(listed, "heading:H", top)!;
         expect(target.activeOrder).toEqual(["h1", "g1", "g2", "a", "b", "c"]);
         expect(target.bounds).toEqual({ before: null, after: "g1" });
         const [first] = planSidebarGroupMove({
@@ -1584,7 +1792,14 @@ describe("Working shelf (beta)", () => {
         })!.map(({ orderKey }) => orderKey);
         expect(first! < keysById.get("g1")!).toBe(true);
         // An ungrouped thread stays below every group.
-        expect(resolveSidebarDropTarget(listed, "c", top)).toBeNull();
+        expect(beside(listed, "c", top)).toBeNull();
+        const pinned = [listed[0]!, row("p", "pinned"), ...listed.slice(1)];
+        expect(
+          resolveSidebarDropTarget(pinned, "p", {
+            id: sidebarMarkerId("pinned-divider"),
+            place: "after",
+          })?.activeOrder,
+        ).toEqual(["g1", "g2", "h1", "p", "a", "b", "c"]);
       });
     });
 
@@ -1722,7 +1937,8 @@ describe("Working shelf (beta)", () => {
         activeOrder,
         pinnedOrder: [],
         activeKey: "x1",
-        overKey: "x3",
+        activeSection: "active",
+        point: { id: "x3", place: "after" },
         groupOf: () => null,
         nesting: savedNesting({}),
       });

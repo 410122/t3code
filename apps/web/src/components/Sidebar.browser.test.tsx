@@ -50,7 +50,12 @@ import {
   useServerConfigs,
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
-import { useEnvironmentIdentities } from "../state/environments";
+import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -1534,6 +1539,56 @@ describe("sidebar fork groups", () => {
     await expect.element(screen.getByText("Fork B")).not.toBeInTheDocument();
     await expect.element(screen.getByText("2 nested threads hidden")).toBeInTheDocument();
     expect(useUiStateStore.getState().collapsedForkParentKeys).toEqual([parentKey]);
+  });
+
+  it("nests a thread under the one it is dropped on, and shows that before the release", async () => {
+    using stack = new DisposableStack();
+    const { environmentId } = activeProject;
+    const saved: Array<{ input: { displayParent?: unknown } }> = [];
+    const send = async (value: never) => {
+      saved.push(value);
+      return AsyncResult.success(undefined);
+    };
+    vi.mocked(useOrchestrationCommand).mockReturnValue(send as never);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([environmentId]);
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useEnvironmentsWithScope).mockReturnValue(new Set([environmentId]));
+    vi.mocked(readEnvironmentScope).mockReturnValue(true);
+    const capabilities = { threadDisplayParent: true };
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([[environmentId, { environment: { environmentId, capabilities } } as never]]),
+    );
+    stack.defer(() => {
+      vi.mocked(useOrchestrationCommand).mockReset();
+      vi.mocked(useConnectedEnvironmentIds).mockReset();
+      vi.mocked(useEnvironmentScope).mockReset();
+      vi.mocked(useEnvironmentsWithScope).mockReset();
+      vi.mocked(readEnvironmentScope).mockReset();
+      vi.mocked(useServerConfigs).mockReset();
+    });
+    await using screen = await openOn(parent);
+    const item = (id: string) =>
+      screen.container.querySelector<HTMLElement>(`li[data-thread-item$=":${id}"]`)!;
+    await expect.element(item("thread-1")).toBeInTheDocument();
+    const middle = (id: string) => {
+      const rect = item(id).getBoundingClientRect();
+      return { clientX: rect.left + 40, clientY: rect.top + rect.height / 2 };
+    };
+    const pointer = (type: string, at: ReturnType<typeof middle>, buttons = 1) =>
+      new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, buttons, ...at });
+    const press = item("thread-1").querySelector("[data-sidebar-row]")!;
+    await act(() => press.dispatchEvent(pointer("pointerdown", middle("thread-1"))));
+    const lifted = middle("thread-1");
+    lifted.clientY += 10;
+    await act(() => document.dispatchEvent(pointer("pointermove", lifted)));
+    const before = item("fork-a").getBoundingClientRect().top;
+    await act(() => document.dispatchEvent(pointer("pointermove", middle("fork-a"))));
+    expect(item("fork-a").querySelector("[data-sidebar-row]")!.className).toContain("ring-primary");
+    expect(item("fork-a").getBoundingClientRect().top).toBe(before);
+    await act(() => document.dispatchEvent(pointer("pointerup", middle("fork-a"), 0)));
+    await expect
+      .poll(() => saved.map(({ input }) => input.displayParent).filter(Boolean))
+      .toEqual([{ type: "thread", threadId: "fork-a" }]);
   });
 
   it("nests forks inside project folders and collapses them there", async () => {

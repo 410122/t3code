@@ -794,8 +794,6 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
                 pinningSupported
                 multiplePullRequestsSupported={multiplePullRequestsSupported}
                 isPinned={sample.pinned}
-                dropVerb={null}
-                dragOverPinned={false}
                 sweepAction={null}
                 snoozedUntil={null}
                 wokeAt={sample.wokeAt}
