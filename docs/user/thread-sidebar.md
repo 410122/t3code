@@ -63,7 +63,9 @@ You can also use a thread's menu. The items are under **Organize** when the menu
 - **Move to top level** takes an indented thread out of its list. In **Pinned** and **Active** it goes directly below the threads it was listed with.
 - **Move back under fork origin** returns a fork to the thread it came from.
 
-A thread is indented only while both threads are in the same section. If you pin, snooze, or settle one of them, the indentation returns when they are together again. In the project-folder sidebar, use the menu: dragging there does not change indentation. Nesting requires an up-to-date server.
+A thread is indented only while both threads are in the same section. If you pin, snooze, or settle one of them, the indentation returns when they are together again. Threads in a [thread group](#thread-groups-beta) nest only under threads of the same group. Nesting requires an up-to-date server.
+
+In the [project-folder sidebar](#group-threads-by-project-beta), drag the same way within a folder or among pinned threads. A folder lists only its own project's threads, so a thread nested under another project's thread is not indented there. Its indentation shows again in the normal sidebar.
 
 ### Working section (beta)
 
@@ -97,7 +99,7 @@ Mobile cannot start a thread in a group, drag threads, add several selected thre
 
 ### Group threads by project (beta)
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or mobile (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works). On web and desktop, drop a thread on another project's folder to open **Move to project…** with that project chosen.
+Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or mobile (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, there is no Working section. On web and desktop, drag a thread within its folder to reorder or [nest](#nested-threads) it, or drop it on another project's folder to open **Move to project…** with that project chosen.
 
 On web and desktop, set **Settings → General → Project order** to **Manual**, then drag a project heading onto another heading to move the folder and its threads. Pinned projects stay above unpinned projects.
 

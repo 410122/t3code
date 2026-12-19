@@ -3,6 +3,7 @@ import { type CollisionDetection } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
   createSidebarCollisionDetection,
+  createSidebarFolderSortingStrategy,
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
@@ -335,6 +336,26 @@ describe("sidebar drag projection", () => {
     const offsets = (keys: string[]) => keys.map((key) => result.get(key)?.y);
     // "f" and its thread "c" go above "a". The sibling "g" stays with "p".
     expect(offsets(["a", "p", "c", "g"])).toEqual([166, 166, -166, 0]);
+  });
+
+  it("moves a family within its project folder and leaves the other folders in place", () => {
+    const items = [
+      pinnedHeader,
+      divider,
+      ...["x1", "x2", "x3", "y1"].map((key) => thread(key, "active")),
+      settledHeader,
+    ];
+    // The "x" folder lists "x2" under "x1". The header of the "y" folder sits above "y1".
+    const strategy = createSidebarFolderSortingStrategy(items, (_, overKey) => ({
+      rows: overKey === "x3" ? ["x3", "x1", "x2"] : ["x1", "x2", "x3"],
+    }));
+    const args = layout(items, "x1", "x3");
+    const rects = args.rects.map((rect, index) =>
+      index === 5 ? { ...rect, top: rect.top + 32, bottom: rect.bottom + 32 } : rect,
+    );
+    const offsets = [3, 4, 5].map((index) => strategy({ ...args, rects, index })?.y);
+    // "x2" follows "x1" to the end of the folder, and "x3" moves up past both.
+    expect(offsets).toEqual([83, -166, 0]);
   });
 
   it("opens the slot under the listed display parent of a thread from another section", () => {

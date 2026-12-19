@@ -1038,6 +1038,149 @@ describe("Working shelf (beta)", () => {
         });
       });
 
+      /**
+       * Drops `drag` in the project folder that lists the "x" threads of `order`, the whole Active
+       * order. The folder must then list what the drop previewed.
+       */
+      const dropInFolder = (
+        order: string,
+        drag: string,
+        over: string,
+        options: {
+          readonly saved?: Readonly<Record<string, string | null>>;
+          readonly groups?: Readonly<Record<string, string>>;
+          /** A row of the folder that "Show more" hides. */
+          readonly unlisted?: string;
+          readonly right?: number;
+        } = {},
+      ) => {
+        const activeOrder = order.split(" ");
+        const keys = new Map(
+          activeOrder.map((key, index) => [key, `${String.fromCharCode(98 + index)}n`]),
+        );
+        const under: Record<string, string | null> = { ...options.saved };
+        const groupOf = (key: string) => options.groups?.[key] ?? null;
+        const folderRows = (listed: readonly string[]) =>
+          nestThreadListSection(
+            listed
+              .filter((key) => key.startsWith("x"))
+              .map((key) => ({
+                id: id(key),
+                environmentId: localEnvironmentId,
+                group: groupOf(key) === null ? null : { id: groupOf(key)!, name: "Group" },
+                lineage: {
+                  parentThreadId: null,
+                  relationshipToParent: null,
+                  rootThreadId: id(key),
+                },
+                displayParent: under[key]
+                  ? { type: "thread" as const, threadId: id(under[key]) }
+                  : null,
+              })),
+            { ordering: "manual" },
+          );
+        const shown = folderRows(activeOrder.filter((key) => key !== options.unlisted));
+        const target = resolveSidebarFolderDropTarget({
+          folder: shown.map(({ thread }) => row(thread.id, "active")),
+          unlisted: new Set(options.unlisted ? [options.unlisted] : []),
+          activeOrder,
+          pinnedOrder: [],
+          activeKey: drag,
+          overKey: over,
+          groupOf,
+          nesting: {
+            parents: new Map(
+              shown.flatMap(({ thread, depth }) =>
+                depth > 0 ? [[thread.id as string, under[thread.id]!]] : [],
+              ),
+            ),
+            displayParentOf: (key) => under[key] ?? null,
+            steps: sidebarIndentSteps(options.right ?? 0, 16),
+            canNest: (key, parent) => key !== parent && under[parent] !== key,
+          },
+        });
+        if (target === null) return null;
+        const plan = planSidebarThreadDrop({
+          activeKey: drag,
+          activeSection: "active",
+          target,
+          pinnedOrder: [],
+          pinnedKeysById: new Map(),
+          reorderableKeys: new Set(activeOrder),
+          activeOrder,
+          activeKeysById: keys,
+        });
+        const assignments = plan.kind === "move-active" ? plan.assignments : [];
+        for (const { id, orderKey } of assignments) keys.set(id, orderKey);
+        if (target.savesParent) under[drag] = target.parent;
+        const saved = folderRows(
+          [...activeOrder].sort((x, y) => (keys.get(x)! < keys.get(y)! ? -1 : 1)),
+        );
+        if (options.unlisted === undefined)
+          expect(saved.map(({ thread }) => thread.id)).toEqual(target.rows);
+        return {
+          list: saved.map(({ thread, depth }) => ">".repeat(depth) + thread.id).join(" "),
+          wrote: assignments.map(({ id }) => id),
+          saves: target.savesParent ? target.parent : undefined,
+        };
+      };
+
+      it.each([
+        { name: "nests sideways", drag: "x2", over: "x2", right: 16, to: "x1 >x2 x3", saves: "x1" },
+        {
+          name: "moves with its family",
+          saved: { x2: "x1" },
+          drag: "x1",
+          over: "x3",
+          to: "x3 x1 >x2",
+        },
+        {
+          name: "leaves its nested list",
+          saved: { x2: "x1" },
+          drag: "x2",
+          over: "x3",
+          to: "x1 x3 x2",
+          saves: null,
+        },
+        // Another project's thread is no display parent here, and the saved choice stays.
+        {
+          name: "moves while nested elsewhere",
+          saved: { x2: "y1" },
+          drag: "x2",
+          over: "x1",
+          to: "x2 x1 x3",
+        },
+        {
+          name: "lands above a thread nested elsewhere",
+          saved: { x2: "y1" },
+          drag: "x3",
+          over: "x2",
+          to: "x1 x3 x2",
+        },
+      ])("a thread in a project folder $name", ({ saved, drag, over, right = 0, to, saves }) => {
+        expect(
+          dropInFolder("x1 y1 x2 y2 x3", drag, over, { ...(saved ? { saved } : {}), right }),
+        ).toEqual({ list: to, wrote: [drag], saves });
+      });
+
+      it("keeps a project folder's drops inside the folder and the thread's group", () => {
+        expect(dropInFolder("x1 y1 x2", "x1", "y1", { right: 16 })).toBeNull();
+        // Folders draw no group headings, but threads of different groups never nest.
+        const groups = { x1: "G", x2: "G" };
+        expect(dropInFolder("x1 x2 x3 x4", "x3", "x3", { groups, right: 16 })).toEqual({
+          list: "x1 x2 x3 x4",
+          wrote: [],
+          saves: undefined,
+        });
+        expect(dropInFolder("x1 x2 x3 x4", "x4", "x2", { groups })).toBeNull();
+      });
+
+      it("takes a thread out of a list that a project folder's preview hides", () => {
+        expect(
+          dropInFolder("x1 x2 x3 x4", "x4", "x1", { saved: { x4: "x3" }, unlisted: "x3" }),
+        ).toEqual({ list: "x4 x1 x2 x3", wrote: ["x4"], saves: null });
+      });
+
       it("puts the order back after some of its keys saved", () => {
         // Pinned threads with no key list last, newest first.
         const pins = ["a", "b", "c", "d"].map((key, index) => ({
@@ -1191,6 +1334,42 @@ describe("Working shelf (beta)", () => {
         expect(others).toEqual([]);
         // Before its sibling, and after the thread that holds the group's place.
         expect("d" < write!.orderKey && write!.orderKey < "f").toBe(true);
+      });
+
+      it("lists a group's flat fork under the thread that joins the group", () => {
+        // "a" is ungrouped, so its fork "g1" lists flat in G.
+        const nesting: SidebarNesting = {
+          parents: new Map(),
+          displayParentOf: (key) => (key === "g1" ? "a" : null),
+          canNest: () => true,
+        };
+        const target = resolveSidebarDropTarget(grouped, "a", "g2", nesting);
+        expect(target).toMatchObject({
+          group: "G",
+          activeOrder: ["a", "g1", "g2", "h1", "b", "c"],
+          bounds: { after: "g2" },
+        });
+        expect([...(target?.carries ?? [])]).toEqual(["g1"]);
+        // A thread that leaves its display parent's group lists flat and keeps its saved choice.
+        const left = resolveSidebarDropTarget(grouped, "g2", "b", savedNesting({ g2: "g1" }));
+        expect(left).toMatchObject({ group: null, parent: null, level: 0 });
+        expect(left?.savesParent).toBeUndefined();
+      });
+
+      it("ignores sideways movement in a collapsed group that hides the display parent", () => {
+        const list = [
+          marker("pinned-divider"),
+          heading("G", true),
+          member("g1", "G", true),
+          member("g2", "G"),
+          marker("settled-header"),
+        ];
+        const nesting = savedNesting({ g2: "g1" }, () => true);
+        for (const steps of [-1, 1]) {
+          expect(resolveSidebarDropTarget(list, "g2", "g2", { ...nesting, steps })).toMatchObject({
+            stays: true,
+          });
+        }
       });
 
       it("drops at the visible edges of a collapsed group that shows only the open thread", () => {
@@ -1510,12 +1689,14 @@ describe("Working shelf (beta)", () => {
       ]);
       const activeOrder = [...activeKeysById.keys()];
       const target = resolveSidebarFolderDropTarget({
-        folderOrder: ["x1", "x2", "x3"],
+        folder: ["x1", "x2", "x3"].map((key) => row(key, "active")),
+        unlisted: new Set(),
         activeOrder,
         pinnedOrder: [],
         activeKey: "x1",
         overKey: "x3",
-        group: null,
+        groupOf: () => null,
+        nesting: savedNesting({}),
       });
       expect(target?.activeOrder).toEqual(["y1", "x2", "x3", "x1", "y2"]);
       const plan = planSidebarThreadDrop({

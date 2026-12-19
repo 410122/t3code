@@ -114,6 +114,8 @@ export interface SidebarDragBoundaryState {
   y: number | null;
   top?: number;
   section?: "pinned" | "active";
+  /** The drag is over a row it cannot move to, such as one in another project's folder. */
+  away?: boolean;
 }
 
 export function createSidebarCollisionDetection(
@@ -121,6 +123,8 @@ export function createSidebarCollisionDetection(
   options: {
     items?: readonly SidebarListItem[];
     boundary?: SidebarDragBoundaryState;
+    /** Whether a row is out of the drag's reach. Sideways movement does not count over one. */
+    isAway?: (id: string) => boolean;
   } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
@@ -184,6 +188,7 @@ export function createSidebarCollisionDetection(
     }
     nearest ??= closestCenter(args)[0]?.id;
     if (nearest === undefined) return [];
+    crossing.away = options.isAway?.(String(nearest)) ?? false;
     if (nearest === active.id) return [{ id: nearest }];
     return [{ id: valid(String(nearest)) ? nearest : active.id }];
   };
@@ -382,6 +387,54 @@ export function createSidebarSortingStrategy(input: {
       const rect = index === undefined ? undefined : rects[index];
       if (index !== undefined && rect) result[index] = offsetBy(top - rect.top);
       top += heights[projectedIndex]! + 1;
+    }
+    result[activeIndex] = stationary;
+    return result;
+  }
+
+  return (args) => {
+    if (
+      previous?.rects !== args.rects ||
+      previous.activeIndex !== args.activeIndex ||
+      previous.overIndex !== args.overIndex
+    ) {
+      previous = args;
+      transforms = project(args);
+    }
+    return transforms[args.index] ?? stationary;
+  };
+}
+
+/**
+ * Moves rows within the sidebar that lists project folders. A folder's rows, like Pinned, follow
+ * one another in the list, and a drop never leaves them, so only they shift. The folder headers
+ * between them keep their place.
+ */
+export function createSidebarFolderSortingStrategy(
+  items: readonly SidebarListItem[],
+  /** The rows of the folder or of Pinned, in the order the drop gives them. */
+  resolveTarget: (activeKey: string, overKey: string) => { rows: readonly string[] } | null,
+): SortingStrategy {
+  const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
+  let previous: Pick<Layout, "rects" | "activeIndex" | "overIndex"> | undefined;
+  let transforms: ReturnType<SortingStrategy>[] = [];
+
+  function project({ rects, activeIndex, overIndex }: Layout) {
+    const active = items[activeIndex];
+    const over = items[overIndex];
+    const result: ReturnType<SortingStrategy>[] = [];
+    if (!active || !over) return result;
+    const target = resolveTarget(sidebarListItemId(active), sidebarListItemId(over));
+    // Rows a collapsed thread hides have no rect.
+    const order = (target?.rows ?? []).flatMap((key) => {
+      const index = indices.get(key);
+      return index !== undefined && rects[index] ? [index] : [];
+    });
+    let top = rects[Math.min(...order)]?.top ?? 0;
+    for (const index of order) {
+      const rect = rects[index]!;
+      result[index] = offsetBy(top - rect.top);
+      top += rect.height + 1;
     }
     result[activeIndex] = stationary;
     return result;

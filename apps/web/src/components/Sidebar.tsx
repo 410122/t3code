@@ -25,7 +25,7 @@ import {
   type DragStartEvent,
   type Modifier,
 } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { SortableContext } from "@dnd-kit/sortable";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
   canSnooze,
@@ -255,6 +255,7 @@ import {
 import {
   createSidebarCollisionDetection,
   type SidebarDragBoundaryState,
+  createSidebarFolderSortingStrategy,
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
@@ -403,19 +404,19 @@ function SidebarSortableContext({
   routeThreadKey,
   snoozedThreadCount,
   nesting,
-  inFolders,
+  resolveFolderTarget,
 }: Required<
   Omit<Parameters<typeof createSidebarSortingStrategy>[0], "cardHeight" | "slimHeight">
 > & {
   dragging: boolean;
-  /** Folder headers sit between rows, so folders shift rows by their measured rects. */
-  inFolders: boolean;
+  /** Set when the sidebar lists project folders. */
+  resolveFolderTarget: Parameters<typeof createSidebarFolderSortingStrategy>[1] | null;
   children: ReactNode;
 }) {
   const strategy = !dragging
     ? IDLE_SORTING_STRATEGY
-    : inFolders && enabled
-      ? verticalListSortingStrategy
+    : resolveFolderTarget && enabled
+      ? createSidebarFolderSortingStrategy(items, resolveFolderTarget)
       : createSidebarSortingStrategy({
           items,
           enabled,
@@ -570,6 +571,35 @@ function createDragNesting(input: {
   };
 }
 
+/** The project folder that lists the dragged thread, or null when a folder does not list it. */
+function createDragFolder(input: {
+  readonly folders: ReadonlyArray<{
+    readonly threads: readonly EnvironmentThreadShell[];
+    readonly hiddenThreads: readonly EnvironmentThreadShell[];
+    readonly group: Pick<SidebarProjectSnapshot, "memberProjectRefs">;
+  }>;
+  readonly items: readonly SidebarListItem[];
+  readonly draggedKey: string;
+  readonly activeThreads: readonly EnvironmentThreadShell[];
+}) {
+  const folder = input.folders.find(({ threads }) =>
+    threads.some((thread) => threadShellKey(thread) === input.draggedKey),
+  );
+  if (folder === undefined) return null;
+  const threadsByKey = new Map(
+    input.activeThreads.map((thread) => [threadShellKey(thread), thread]),
+  );
+  return {
+    folder: input.items.filter((item) => {
+      if (item.kind !== "thread" || item.section !== "active") return false;
+      const thread = threadsByKey.get(item.key);
+      return thread !== undefined && isInProjectGroup(folder.group, thread);
+    }),
+    unlisted: new Set(folder.hiddenThreads.map(threadShellKey)),
+    groupOf: (key: string) => threadsByKey.get(key)?.group?.id ?? null,
+  };
+}
+
 type SidebarDragState = {
   readonly activeKey: string;
   readonly activeSection: SidebarSection;
@@ -589,6 +619,7 @@ type SidebarDragState = {
 };
 
 function dragStepsAt(drag: SidebarDragState, x: number) {
+  if (drag.boundary.away) return 0;
   const steps = sidebarIndentSteps(x - drag.startX, drag.stepWidth);
   return Math.max(-drag.maxSteps, Math.min(steps, drag.maxSteps));
 }
@@ -750,7 +781,10 @@ function useSidebarThreads(input: {
   const snoozedRows = sectionNesters.snoozed(partition.snoozedThreads, nesting);
   const settledRows = sectionNesters.settled(partition.settledThreads, nesting);
   const pinnedThreads = sectionThreadsOfRows(pinnedRows);
-  const activeThreads = sectionThreadsOfRows(activeRows);
+  // Folders nest their own rows. They need key order, because a thread nested under another
+  // project's thread lists flat in its folder, at the place its key gives it.
+  const activeThreads =
+    folderGroups === null ? sectionThreadsOfRows(activeRows) : partition.activeThreads;
   const workingThreads = sectionThreadsOfRows(workingRows);
   const snoozedThreads = sectionThreadsOfRows(snoozedRows);
   const settledThreads = sectionThreadsOfRows(settledRows);
@@ -823,7 +857,6 @@ function useSidebarThreads(input: {
             sidebarFolderExpansionKeys(folder.group),
           );
           const showAll = !collapsed && showAllFolderKeys.has(folder.group.projectKey);
-          // A fork shares its parent's project, so each folder holds whole groups.
           const rows = nestThreadListSection(folder.threads, manualNesting);
           const visible = threadsOfRows(rows);
           // A closed folder previews nothing; either way the open thread stays listed.
@@ -1284,6 +1317,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const setThreadDisplayParent = useOrchestrationCommand(threadEnvironment.setDisplayParent, {
     reportFailure: false,
   });
+  // Takes back a pin with no Undo notice of its own.
+  const revertPin = useOrchestrationCommand(threadEnvironment.unpin, { reportFailure: false });
   const setThreadGroup = useOrchestrationCommand(threadEnvironment.setGroup, {
     reportFailure: false,
   });
@@ -2765,7 +2800,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const outline = outlines.get(key);
         // Only these sections place rows by order key, so only there do hidden rows need a place.
         const hiddenRows = (
-          projectFolders === null && (section === "pinned" || section === "active")
+          section === "pinned" || section === "active"
             ? (nestingRowByKey.get(key)?.hiddenNested ?? [])
             : []
         ).map((hidden): SidebarListItem => ({
@@ -2902,14 +2937,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     previousShelfLayoutKeyRef.current = shelfLayoutKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
   }, [listMotionPass, shelfLayoutKey]);
-  // Folder rows reorder only within their own folder, and pinned rows only among the pins.
-  const folderOrderByThreadKey = new Map<string, readonly string[]>();
-  for (const folder of projectFolders ?? []) {
-    const keys = folder.threads.map(threadShellKey);
-    for (const key of keys) folderOrderByThreadKey.set(key, keys);
-  }
   const supportsDisplayParent = (environmentId: EnvironmentId) =>
-    projectFolders === null &&
     serverConfigs.get(environmentId)?.environment.capabilities.threadDisplayParent === true;
   const dragSteps = dragState?.steps ?? 0;
   const nesting =
@@ -2922,26 +2950,35 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           draggedKey,
           steps: dragSteps,
         });
+  const dragFolder =
+    draggedKey === undefined || projectFolders === null
+      ? null
+      : createDragFolder({
+          folders: projectFolders,
+          items: sidebarListItems,
+          draggedKey,
+          activeThreads,
+        });
   const resolveDropTarget = (activeKey: string, overId: string) => {
     if (projectFolders === null) {
       return resolveSidebarDropTarget(sidebarListItems, activeKey, overId, nesting);
     }
+    // Folder rows reorder only within their own folder, and pinned rows only among the pins.
     if (sectionByThreadKey.get(activeKey) === "pinned") {
-      if (sectionByThreadKey.get(overId) !== "pinned") return null;
+      const overSection = sectionByThreadKey.get(overId) ?? groupOutlines.get(overId)?.section;
+      if (overSection !== "pinned") return null;
       const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId, nesting);
       return target?.section === "pinned" ? target : null;
     }
-    const folderOrder = folderOrderByThreadKey.get(activeKey);
-    return folderOrder === undefined
+    return dragFolder === null
       ? null
       : resolveSidebarFolderDropTarget({
-          folderOrder,
+          ...dragFolder,
           activeOrder: activeKeys,
           pinnedOrder: pinnedKeys,
           activeKey,
           overKey: overId,
-          group: threadByKey.get(activeKey)?.group?.id ?? null,
-          parents: parentByKey,
+          nesting,
         });
   };
   // Keep non-drag orders constant to preserve sorting strategy and row identity during streaming.
@@ -3104,7 +3141,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? createSidebarCollisionDetection(() => true)
       : createSidebarCollisionDetection((id) => planDrop(draggedKey, id) !== null, {
           // Folders have no Pinned/Active boundary for the pointer to cross.
-          ...(projectFolders === null ? { items: sidebarListItems } : {}),
+          ...(projectFolders === null
+            ? { items: sidebarListItems }
+            : {
+                isAway: (id: string) =>
+                  threadByKey.has(id) && resolveDropTarget(draggedKey, id) === null,
+              }),
           ...(dragBoundary ? { boundary: dragBoundary } : {}),
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
@@ -3169,12 +3211,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     const release = () => setOptimisticDrop((current) => (current === drop ? null : current));
     const savedKeys = new Set<string>();
+    const pinnedRefs: ScopedThreadRef[] = [];
     const saveDisplayParent = (choice: ThreadDisplayParent | null) =>
       setThreadDisplayParent({
         environmentId: activeThread.environmentId,
         input: { threadId: activeThread.id, displayParent: choice },
       });
-    /** Puts back the display parent and the order keys after a later save of the drop fails. */
+    /** Puts back the display parent, order keys and pins after a later save of the drop fails. */
     const restorePlacement = async () => {
       const pinned = target.section === "pinned";
       const keys = planSidebarOrderRestore({
@@ -3189,6 +3232,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           // The previous display parent can be archived by now, and the server refuses it then.
           // At the top level the thread lists as it did before.
           result._tag === "Failure" ? saveDisplayParent({ type: "top-level" }) : result,
+        ),
+        ...pinnedRefs.map(({ environmentId, threadId }) =>
+          revertPin({ environmentId, input: { threadId } }),
         ),
         ...keys.flatMap(({ id, orderKey }) => {
           const ref = parseScopedThreadKey(id);
@@ -3265,6 +3311,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ))
           )
             return false;
+          if (planned.source === "active") pinnedRefs.push(threadRef);
           break;
         case "reorder-pinned":
         case "none":
@@ -3291,6 +3338,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
           return false;
         savedKeys.add(assignment.id);
+        if (plan.kind !== "move-active" && thread.pinnedAt == null) pinnedRefs.push(ref);
       }
       if (group) {
         return run(
@@ -4446,7 +4494,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 items={sidebarListItems}
                 dragging={dragState !== null}
                 enabled={!isContextDrag}
-                inFolders={projectFolders !== null}
+                resolveFolderTarget={projectFolders === null ? null : resolveDropTarget}
                 nesting={nesting}
                 settledOrder={draggedSettled.order}
                 settledExpanded={settledShelfExpanded}

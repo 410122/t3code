@@ -480,7 +480,11 @@ function resolveDropTargetOf(
   let level = levelOf(active);
   let group = groupAt(at);
   let savesParent = false;
-  const steps = section === "settled" ? 0 : (nesting.steps ?? 0);
+  // A collapsed group draws the open thread flat, also when the thread it lists under is hidden.
+  const drawnFlat =
+    overIndex === activeIndex &&
+    items.some((item) => isHidden(item) && sidebarListItemId(item) === parent);
+  const steps = section === "settled" || drawnFlat ? 0 : (nesting.steps ?? 0);
   if (active.kind === "thread" && (overIndex !== activeIndex || steps !== 0)) {
     let levels = levelsAt(at);
     // With no level to offer in this nested list, the slot is the one after it.
@@ -521,9 +525,9 @@ function resolveDropTargetOf(
     }
   }
   const carries = carry ? nested : new Set<string>();
-  if (active.kind === "thread" && section !== active.section) {
-    // Threads the new section lists flat for want of this one list under it again.
-    const landsIn = staysInGroup ? own : group;
+  const landsIn = staysInGroup ? own : group;
+  if (active.kind === "thread" && (section !== active.section || landsIn !== own)) {
+    // Threads the new section or group lists flat for want of this one list under it again.
     const returning = rest.filter(
       (item) =>
         item.kind === "thread" &&
@@ -664,49 +668,76 @@ function resolveDropTargetOf(
 }
 
 /**
- * A project folder lists the Active order filtered to one project, so a drop inside it lands
- * beside its new folder neighbour in the whole Active order. Neighbours from other folders
- * would sit out of key order and re-key every row.
+ * A drop inside a project folder. The folder lists the Active order filtered to one project, so
+ * the thread lands beside its new folder neighbour in the whole Active order. Neighbours from
+ * other folders would sit out of key order and re-key every row. Folders draw no thread groups,
+ * and a drop in one leaves the thread's group alone.
  */
 export function resolveSidebarFolderDropTarget(input: {
-  readonly folderOrder: readonly string[];
+  /** The folder's rows, with the ones a collapsed thread hides. */
+  readonly folder: readonly SidebarListItem[];
+  /** The folder's threads with no place in `folder`, such as the ones past its preview. */
+  readonly unlisted: ReadonlySet<string>;
+  /** Every Active thread in key order, not in nested order. */
   readonly activeOrder: readonly string[];
   readonly pinnedOrder: readonly string[];
   readonly activeKey: string;
   readonly overKey: string;
-  /** The dragged thread's own group, which a folder drop leaves alone. */
-  readonly group: string | null;
-  readonly parents?: SidebarNesting["parents"];
+  readonly groupOf: (key: string) => string | null;
+  readonly nesting: SidebarNesting;
 }): SidebarDropTarget | null {
-  const { folderOrder, activeKey, parents } = input;
-  const isFork = (key: string | undefined) => key !== undefined && parents?.has(key) === true;
-  const overIndex = folderOrder.indexOf(input.overKey);
-  if (overIndex === -1 || isFork(activeKey) || !folderOrder.includes(activeKey)) return null;
-  let overRoot = overIndex;
-  while (overRoot > 0 && isFork(folderOrder[overRoot])) overRoot -= 1;
-  const roots = folderOrder.filter((key) => !isFork(key));
-  const from = roots.indexOf(activeKey);
-  const to = roots.indexOf(folderOrder[overRoot]!);
-  if (from === to) return null;
-  roots.splice(from, 1);
-  roots.splice(to, 0, activeKey);
-  const before = roots[to - 1];
-  const after = roots[to + 1];
+  const { folder, activeKey, groupOf } = input;
+  const lists = (key: string) => folder.some((item) => item.kind === "thread" && item.key === key);
+  if (!lists(activeKey) || !lists(input.overKey)) return null;
+  const group = groupOf(activeKey);
+  const displayParentOf = (key: string) => {
+    const parent = input.nesting.displayParentOf(key);
+    return parent !== null && groupOf(parent) === groupOf(key) ? parent : null;
+  };
+  const target = resolveSidebarDropTarget(
+    [
+      { kind: "marker", marker: "pinned-divider" },
+      ...folder,
+      { kind: "marker", marker: "settled-header" },
+    ],
+    activeKey,
+    input.overKey,
+    {
+      ...input.nesting,
+      displayParentOf,
+      canNest: (key, parent) =>
+        groupOf(key) === groupOf(parent) && input.nesting.canNest(key, parent),
+    },
+  );
+  if (target === null) return null;
+  const unmoved = { ...target, pinnedOrder: input.pinnedOrder, group };
+  if (target.stays) return { ...unmoved, activeOrder: input.activeOrder };
+  const at = target.siblings.indexOf(activeKey);
+  const before = target.siblings[at - 1];
+  const after = target.siblings[at + 1];
+  // Active lists groups before ungrouped threads, so a row cannot land on the other side of that line.
+  const crosses =
+    group === null
+      ? after !== undefined && groupOf(after) !== null
+      : before !== undefined && groupOf(before) === null;
+  if (crosses) return null;
   const activeOrder = input.activeOrder.filter((key) => key !== activeKey);
-  const anchor = activeOrder.indexOf((before ?? after)!);
-  if (anchor === -1) return null;
-  let slot = before === undefined ? anchor : anchor + 1;
-  if (before !== undefined) while (isFork(activeOrder[slot])) slot += 1;
+  const slot =
+    before !== undefined
+      ? activeOrder.indexOf(before) + 1
+      : after !== undefined
+        ? activeOrder.indexOf(after)
+        : input.activeOrder.indexOf(activeKey);
   activeOrder.splice(slot, 0, activeKey);
+  // Groups sit at their first member, so keys run in order only within a group.
+  const peers = activeOrder.filter((key) => groupOf(key) === group);
+  // The thread's display parent has no row here, so the thread listed flat and now leaves it.
+  const leaves = target.parent === null && input.unlisted.has(displayParentOf(activeKey) ?? "");
   return {
-    section: "active",
-    pinnedOrder: input.pinnedOrder,
+    ...unmoved,
+    ...(leaves ? { savesParent: true as const } : {}),
     activeOrder,
-    rows: activeOrder,
-    parent: null,
-    level: 0,
-    siblings: activeOrder.filter((key) => !isFork(key)),
-    group: input.group,
+    siblings: group === null || peers[0] !== activeKey ? peers : activeOrder,
   };
 }
 

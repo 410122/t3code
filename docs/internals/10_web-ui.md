@@ -64,9 +64,10 @@ keys are out of order, `planPinnedReorder` falls back to re-keying every row, so
 never dragged get new keys and the change persists. Keep the rendered order of these sections equal
 to their order-key sort, and route any regrouping (such as nesting threads under a display parent)
 through the drop plan rather than only the render. A nested thread's key orders it among its siblings
-only, so a drop compares keys within one display parent. Project folders list Active filtered to one project, so
-their neighbours at a folder edge are out of key order; a folder drop is first placed beside its
-folder neighbour in the whole Active order
+only, so a drop compares keys within one display parent. Project folders nest Active filtered to one project,
+taken in key order rather than nested order: a thread nested under another project's thread lists flat
+in its folder, where its own key places it. Neighbours at a folder edge are out of key order, so a
+folder drop is first placed beside its folder neighbour in the whole Active order
 ([`resolveSidebarFolderDropTarget`](../../apps/web/src/components/Sidebar.logic.ts)).
 
 ## Thread pop-out windows
