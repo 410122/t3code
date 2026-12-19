@@ -63,6 +63,8 @@ You can also use a thread's menu. The items are under **Organize** when the menu
 - **Move to top level** takes an indented thread out of its list. In **Pinned** and **Active** it goes directly below the threads it was listed with.
 - **Move back under fork origin** returns a fork to the thread it came from.
 
+On mobile, **Arrange threads** lists only top-level threads under **Pinned** and **Active**. The threads nested under one move with it when you reorder it.
+
 A thread is indented only while both threads are in the same section. If you pin, snooze, or settle one of them, the indentation returns when they are together again. Threads in a [thread group](#thread-groups-beta) nest only under threads of the same group. Nesting requires an up-to-date server.
 
 In the [project-folder sidebar](#group-threads-by-project-beta), drag the same way within a folder or among pinned threads. A folder lists only its own project's threads, so a thread nested under another project's thread is not indented there. Its indentation shows again in the normal sidebar.
