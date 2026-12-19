@@ -7987,6 +7987,8 @@
   "a775ec2c21165f4b": "Threads konnten nicht zurückgestellt werden",
   "f6781685f0d26730": "Zur Gruppe hinzufügen…",
   "78b96e6088c4cb45": "Aus Gruppe entfernen",
+  "7d7ac887e18608c0": "Auf oberste Ebene verschieben",
+  "de8f6632a2302eda": "Zurück unter den Fork-Ursprung verschieben",
   "67b15904fced4288": [
     [
       "count",
@@ -9322,6 +9324,7 @@
   "19002185afc9bed1": "Repository wird veröffentlicht",
   "a77f3a8c8a54e566": "Pull-Request-Thread wird vorbereitet",
   "516ba3b741c07f77": "Ungültige Eingabe zum Starten des Terminals",
+  "726c1ca1320813bf": "Thread konnte nicht verschoben werden",
   "49413c094f376c9d": "Diese Umgebung konnte keine Nutzung melden.",
   "78a3c5c5e2ef4710": "Diese Verbindung kann keine Threads oder Projekte ändern.",
   "6299380f954608f7": "Diese Umgebung ist nicht erreichbar. Versuche es erneut.",

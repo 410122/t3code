@@ -21,6 +21,8 @@ export type ThreadActionMenuId =
   | `snooze:${string}`
   | "unsnooze"
   | GroupMenuId
+  | "move-top-level"
+  | "move-fork-origin"
   | "rename"
   | "regenerate-title"
   | "mark-unread"
@@ -114,6 +116,8 @@ export interface ThreadActionMenuState {
   readonly grouped?: boolean;
   /** The groups this thread can join. */
   readonly groups?: ReadonlyArray<ThreadGroup>;
+  /** Each item shows only when it would change where the thread is indented. */
+  readonly displayParentMoves?: { readonly toTopLevel: boolean; readonly underForkOrigin: boolean };
   readonly branch: string | null;
   readonly isPinned: boolean;
   readonly isSettled: boolean;
@@ -245,6 +249,32 @@ export function buildGroupMenuItems(
             label: resolve(msg("Remove from group")),
             icon: "ungroup",
             ...lock,
+          },
+        ]
+      : []),
+  ];
+}
+
+function displayParentItems(
+  moves: ThreadActionMenuState["displayParentMoves"],
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return [
+    ...(moves?.toTopLevel
+      ? [
+          {
+            id: "move-top-level" as const,
+            label: resolve(msg("Move to top level")),
+            icon: "list-indent-decrease",
+          },
+        ]
+      : []),
+    ...(moves?.underForkOrigin
+      ? [
+          {
+            id: "move-fork-origin" as const,
+            label: resolve(msg("Move back under fork origin")),
+            icon: "list-indent-increase",
           },
         ]
       : []),
@@ -428,6 +458,9 @@ export function buildSidebarThreadMenuItems(
             : []),
         ]
       : []),
+    ...displayParentItems(state.displayParentMoves, resolve).map(
+      ({ icon: _icon, ...item }) => item,
+    ),
     ...(state.canMoveWorkspace
       ? [
           {
@@ -603,6 +636,7 @@ export function buildThreadActionMenuItems(
     ...(state.grouped !== undefined
       ? buildGroupMenuItems({ grouped: state.grouped, groups: state.groups ?? [] }, resolve)
       : []),
+    ...displayParentItems(state.displayParentMoves, resolve),
     {
       id: "rename",
       label: resolve(msg("Rename thread")),

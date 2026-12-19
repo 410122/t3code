@@ -5,6 +5,7 @@ import type {
   ReorderActiveThreadInput,
   ReorderPinnedThreadInput,
   SetThreadAutoSettleInput,
+  SetThreadDisplayParentInput,
   SnoozeThreadInput,
   UnsettleThreadInput,
   UpdateThreadMetadataInput,
@@ -103,6 +104,16 @@ export const reorderPin =
 export const reorderActive =
   (input: Pick<ReorderActiveThreadInput, "orderKey">): ThreadShellUpdate =>
   (thread, now) => ({ ...thread, activeOrderKey: input.orderKey, activeOrderAt: now });
+
+export const setDisplayParent =
+  (input: Pick<SetThreadDisplayParentInput, "displayParent" | "place">): ThreadShellUpdate =>
+  (thread, now, accepted) => {
+    const moved = { ...thread, displayParent: input.displayParent };
+    if (input.place === undefined) return moved;
+    return input.place.section === "pinned"
+      ? reorderPin(input.place)(moved, now, accepted)
+      : reorderActive(input.place)(moved, now, accepted);
+  };
 
 // Shown at once, so a composer that releases its accepted pick keeps showing it.
 export const setModelSelection =

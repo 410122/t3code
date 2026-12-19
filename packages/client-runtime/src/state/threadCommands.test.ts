@@ -463,6 +463,46 @@ describe("remote thread lifecycle commands", () => {
     ),
   );
 
+  it.effect("puts the previous display parent back when the thread's new place is refused", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness();
+      const shown = () => {
+        const { displayParent, activeOrderKey } = h.registry.get(h.visibleAtom)!.threads[0]!;
+        return { displayParent: displayParent ?? null, activeOrderKey: activeOrderKey ?? null };
+      };
+      const before = shown();
+      const move = yield* Effect.forkChild(
+        Effect.exit(
+          h.commands.setDisplayParent.run(h.registry, {
+            environmentId: ENVIRONMENT_ID,
+            input: {
+              threadId: THREAD_ID,
+              displayParent: { type: "top-level" },
+              place: { section: "active", orderKey: "b", previous: null },
+            },
+          }),
+        ),
+        { startImmediately: true },
+      );
+      const save = yield* Queue.take(h.requests);
+      const moved = { displayParent: { type: "top-level" }, activeOrderKey: "b" };
+      expect(shown()).toEqual(moved);
+      yield* Deferred.succeed(save.reply, { sequence: 2 });
+      const reorder = yield* Queue.take(h.requests);
+      expect(shown()).toEqual(moved);
+      yield* Deferred.fail(reorder.reply, new Error("Thread is not active"));
+      const restore = yield* Queue.take(h.requests);
+      expect([save, reorder, restore].map(({ command }) => command)).toMatchObject([
+        { type: "thread.display-parent.set", displayParent: { type: "top-level" } },
+        { type: "thread.active.reorder", orderKey: "b" },
+        { type: "thread.display-parent.set", displayParent: null },
+      ]);
+      yield* Deferred.succeed(restore.reply, { sequence: 3 });
+      expect((yield* Fiber.join(move))._tag).toBe("Failure");
+      expect(shown()).toEqual(before);
+    }),
+  );
+
   it.effect("keeps the preview after acknowledgement until the matching shell update arrives", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness();

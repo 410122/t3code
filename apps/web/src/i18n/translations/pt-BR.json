@@ -7925,6 +7925,8 @@
   "a775ec2c21165f4b": "Falha ao adiar as threads",
   "f6781685f0d26730": "Adicionar ao grupo…",
   "78b96e6088c4cb45": "Remover do grupo",
+  "7d7ac887e18608c0": "Mover para o nível superior",
+  "de8f6632a2302eda": "Mover de volta para baixo da origem do fork",
   "67b15904fced4288": [
     [
       "count",
@@ -9276,6 +9278,7 @@
   "19002185afc9bed1": "Publicando o repositório",
   "a77f3a8c8a54e566": "Preparando a thread do pull request",
   "516ba3b741c07f77": "Entrada de inicialização do terminal inválida",
+  "726c1ca1320813bf": "Falha ao mover a thread",
   "49413c094f376c9d": "Este ambiente não conseguiu informar o uso.",
   "78a3c5c5e2ef4710": "Esta conexão não pode alterar threads nem projetos.",
   "6299380f954608f7": "Não foi possível acessar este ambiente. Tente novamente.",

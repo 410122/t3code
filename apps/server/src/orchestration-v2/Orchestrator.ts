@@ -17,7 +17,13 @@ import {
   runRanAfter,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { isListedThreadLineage, sameThreadGroup, threadIssueKeysEqual } from "@t3tools/contracts";
+import {
+  effectiveDisplayParentId,
+  isListedThreadLineage,
+  sameThreadDisplayParent,
+  sameThreadGroup,
+  threadIssueKeysEqual,
+} from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -145,6 +151,7 @@ import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ProjectStore from "./ProjectStore.ts";
@@ -780,6 +787,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.active.reorder":
     case "thread.tag.set":
     case "thread.group.set":
+    case "thread.display-parent.set":
     case "thread.tool-overrides.set":
     case "thread.visit":
     case "thread.mark-unread":
@@ -1963,6 +1971,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   >();
   const messageIntake = yield* KeyedLock.make<ThreadId>();
   const nativeImportLocks = yield* KeyedLock.make<ProviderThreadId>();
+  const displayParentWrites = yield* Semaphore.make(1);
   // Read once: the policy is fixed for the server's life, and dispatch takes it as an input.
   const { managedPolicy } = serverSettings;
   const runtimeModeCeiling: RuntimeModeCeiling | undefined =
@@ -5073,6 +5082,42 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     return decided.success;
   });
 
+  /** Refuses a display parent that is gone, or that would list the thread under itself. */
+  const checkDisplayParent = Effect.fn("orchestrationV2.dispatch.checkDisplayParent")(function* (
+    command: Extract<OrchestrationV2ServerCommand, { type: "thread.display-parent.set" }>,
+    thread: OrchestrationV2AppThread,
+  ) {
+    const refuse = (cause: string) =>
+      new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause,
+      });
+    const find = (threadId: ThreadId) =>
+      projectionStore.findThread(threadId).pipe(mapDispatchError(command));
+    const chosen = command.displayParent;
+    if (chosen?.type === "thread") {
+      const parent = yield* find(chosen.threadId);
+      if (parent === null || parent.deletedAt !== null || parent.archivedAt !== null) {
+        return yield* refuse(`Thread ${chosen.threadId} is archived or no longer exists.`);
+      }
+    }
+    // Archived ancestors count: they can come back. Deleted ones cannot.
+    const seen = new Set<ThreadId>();
+    let ancestorId = effectiveDisplayParentId({ lineage: thread.lineage, displayParent: chosen });
+    while (ancestorId !== null && !seen.has(ancestorId)) {
+      if (ancestorId === thread.id) {
+        return yield* refuse("A thread cannot be listed under itself or a thread nested below it.");
+      }
+      seen.add(ancestorId);
+      const ancestor = yield* find(ancestorId);
+      ancestorId =
+        ancestor === null || ancestor.deletedAt !== null
+          ? null
+          : effectiveDisplayParentId(ancestor);
+    }
+  });
+
   const dispatchThreadMutation = Effect.fn("orchestrationV2.dispatch.threadMutation")(function* (
     command: Extract<
       OrchestrationV2ServerCommand,
@@ -5090,6 +5135,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.pin.reorder"
           | "thread.tag.set"
           | "thread.group.set"
+          | "thread.display-parent.set"
           | "thread.tool-overrides.set"
           | "thread.active.reorder"
           | "thread.mark-unread"
@@ -5300,6 +5346,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command.type === "thread.unpin" ||
         command.type === "thread.pin.reorder" ||
         command.type === "thread.active.reorder" ||
+        command.type === "thread.display-parent.set" ||
         command.type === "thread.pull-request.sync") &&
       thread.archivedAt !== null
     ) {
@@ -5308,6 +5355,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandType: command.type,
         cause: `Thread ${command.threadId} is archived.`,
       });
+    }
+    if (command.type === "thread.display-parent.set") {
+      if (sameThreadDisplayParent(command.displayParent, thread.displayParent)) return;
+      yield* checkDisplayParent(command, thread);
     }
     // Reject reorder after unpin so a raced request cannot restore a cleared pin.
     if (command.type === "thread.pin.reorder" && thread.pinnedAt == null) {
@@ -5973,6 +6024,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 snoozedAt: now,
                 updatedAt: now,
               };
+        case "thread.display-parent.set":
+          return { ...thread, displayParent: command.displayParent };
         case "thread.tag.set": {
           const current = thread.tags ?? [];
           return {
@@ -6523,6 +6576,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.tags-updated" as const;
         // Like a tag, a group is organization and not activity. Older clients decode this event.
         case "thread.group.set":
+        case "thread.display-parent.set":
           return "thread.tags-updated" as const;
         case "thread.tool-overrides.set":
           return "thread.tool-overrides-updated" as const;
@@ -18569,6 +18623,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.active.reorder":
       case "thread.tag.set":
       case "thread.group.set":
+      case "thread.display-parent.set":
       case "thread.tool-overrides.set":
       case "thread.mark-unread":
       case "thread.pull-request.link":
@@ -19102,6 +19157,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "queued-run.reorder" ||
           // A group the thread already has changes nothing; a launch claims its command id this way.
           command.type === "thread.group.set" ||
+          command.type === "thread.display-parent.set" ||
           (command.type === "thread.delete" && command.onlyIfUnused === true),
         (_planned) =>
           new OrchestratorDispatchError({
@@ -19424,6 +19480,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
         dispatch,
       );
+    }
+    // Two moves can each be valid alone and form a cycle together, so the check and write of one
+    // finish before the next starts.
+    if (command.type === "thread.display-parent.set") {
+      return yield* displayParentWrites.withPermit(dispatch);
     }
     // A fork holds its source's lock, so a source deletion and its fork never interleave. A
     // parent's lock comes before its side chats' locks. A side chat fork from a side chat or a

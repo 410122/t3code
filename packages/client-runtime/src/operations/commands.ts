@@ -27,6 +27,7 @@ import {
   type RunId,
   type RuntimeMode,
   type RuntimeRequestId,
+  type ThreadDisplayParent,
   type ThreadGroup,
   type ThreadId,
   type ThreadToolOverrides,
@@ -873,6 +874,44 @@ export const setThreadGroup = Effect.fn("EnvironmentCommands.setThreadGroup")(fu
     ...(input.expectedGroup === undefined ? {} : { expectedGroup: input.expectedGroup }),
   });
 });
+
+export interface SetThreadDisplayParentInput extends ThreadCommandInput {
+  /** Null clears the choice, which lists a fork under its origin again. */
+  readonly displayParent: ThreadDisplayParent | null;
+  /** Saves the thread's place with the choice. A refused place puts `previous` back. */
+  readonly place?:
+    | {
+        readonly section: "pinned" | "active";
+        readonly orderKey: string;
+        readonly previous: ThreadDisplayParent | null;
+      }
+    | undefined;
+}
+
+const saveDisplayParent = Effect.fnUntraced(function* (
+  input: Pick<SetThreadDisplayParentInput, "commandId" | "threadId" | "displayParent">,
+) {
+  return yield* dispatch({
+    type: "thread.display-parent.set",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    displayParent: input.displayParent,
+  });
+});
+
+export const setThreadDisplayParent = Effect.fn("EnvironmentCommands.setThreadDisplayParent")(
+  function* (input: SetThreadDisplayParentInput) {
+    const { threadId, place } = input;
+    const saved = yield* saveDisplayParent(input);
+    if (place === undefined) return saved;
+    const reorder = place.section === "pinned" ? reorderPinnedThread : reorderActiveThread;
+    return yield* reorder({ threadId, orderKey: place.orderKey }).pipe(
+      Effect.tapError(() =>
+        Effect.ignore(saveDisplayParent({ threadId, displayParent: place.previous })),
+      ),
+    );
+  },
+);
 
 // Servers without native resume dispatch command.text verbatim; newer ones clear
 // it when manualContinuationOfRunId is set.

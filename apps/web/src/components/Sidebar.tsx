@@ -150,6 +150,11 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
+import {
+  readDisplayParentMoves,
+  registerSidebarSectionView,
+  useMoveThreadDisplayParent,
+} from "../state/threadDisplayParent";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings } from "../hooks/useSettings";
@@ -508,6 +513,14 @@ function scrollSidebarToTop(content: HTMLElement | null) {
 function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id">): string {
   return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 }
+
+const isInProjectGroup = (
+  group: Pick<SidebarProjectSnapshot, "memberProjectRefs">,
+  thread: Pick<SidebarThreadSummary, "environmentId" | "projectId">,
+) =>
+  group.memberProjectRefs.some(
+    (ref) => ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
+  );
 
 const NO_DRAGGED_ORDER: readonly string[] = [];
 const NO_DRAGGED_SETTLED: {
@@ -1645,6 +1658,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
+  const moveDisplayParent = useMoveThreadDisplayParent();
+  const readSectionView = useStableCallback((thread: EnvironmentThreadShell) => {
+    const section = sectionByThreadKey.get(threadShellKey(thread));
+    if (section === undefined) return null;
+    const folder =
+      section === "active"
+        ? projectFolders?.find(({ group }) => isInProjectGroup(group, thread))
+        : undefined;
+    const rows = {
+      pinned: pinnedThreads,
+      active: folder
+        ? activeThreads.filter((row) => isInProjectGroup(folder.group, row))
+        : activeThreads,
+      working: workingThreads,
+      snoozed: snoozedThreads,
+      settled: settledThreads,
+    }[section];
+    return {
+      section,
+      rows,
+      listed: visibleThreads,
+      activeOrder: workingShelfEnabled ? inboxActiveOrder(inboxReturnAt) : undefined,
+    };
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's sections in the module-level registry thread menus read
+  useEffect(() => registerSidebarSectionView(readSectionView), [readSectionView]);
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
       sections: [
@@ -3562,6 +3601,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
                   : {}),
+                displayParentMoves: readDisplayParentMoves(thread),
                 branch: thread.branch ?? null,
                 isPinned,
                 isSettled,
@@ -3627,6 +3667,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
+            return;
+          case "move-top-level":
+          case "move-fork-origin":
+            void moveDisplayParent(threadRef, clicked.value);
             return;
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);

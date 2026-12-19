@@ -82,6 +82,10 @@ vi.mock("../state/threadWorkspace", () => ({
   canMoveThreadWorkspace: ({ environmentId }: { environmentId: string }) =>
     state.granted.has(environmentId),
 }));
+vi.mock("../state/threadDisplayParent", () => ({
+  readDisplayParentMoves: () => ({ toTopLevel: false, underForkOrigin: false }),
+  useMoveThreadDisplayParent: () => vi.fn(),
+}));
 vi.mock("../state/threadHandoff", () => ({
   openThreadHandoffDialog: () => {},
   readCanMoveThreads: () => false,

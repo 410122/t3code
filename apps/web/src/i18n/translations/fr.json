@@ -7972,6 +7972,8 @@
   "a775ec2c21165f4b": "Échec du report des fils",
   "f6781685f0d26730": "Ajouter à un groupe…",
   "78b96e6088c4cb45": "Retirer du groupe",
+  "7d7ac887e18608c0": "Déplacer au niveau supérieur",
+  "de8f6632a2302eda": "Replacer sous le fil d’origine du fork",
   "67b15904fced4288": [
     [
       "count",
@@ -9298,6 +9300,7 @@
   "19002185afc9bed1": "Publication du dépôt",
   "a77f3a8c8a54e566": "Préparation du fil de pull request",
   "516ba3b741c07f77": "Paramètres de lancement du terminal non valides",
+  "726c1ca1320813bf": "Échec du déplacement du fil",
   "49413c094f376c9d": "Cet environnement n’a pas pu signaler son utilisation.",
   "78a3c5c5e2ef4710": "Cette connexion ne peut pas modifier les fils ni les projets.",
   "6299380f954608f7": "Impossible de joindre cet environnement. Réessayez.",

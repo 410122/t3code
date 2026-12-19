@@ -7863,6 +7863,8 @@
   "a775ec2c21165f4b": "Det gick inte att snooza trådarna",
   "f6781685f0d26730": "Lägg till i grupp…",
   "78b96e6088c4cb45": "Ta bort från grupp",
+  "7d7ac887e18608c0": "Flytta till översta nivån",
+  "de8f6632a2302eda": "Flytta tillbaka under forkens ursprung",
   "67b15904fced4288": [
     [
       "count",
@@ -9192,6 +9194,7 @@
   "19002185afc9bed1": "Publicerar repo",
   "a77f3a8c8a54e566": "Förbereder pull request-tråd",
   "516ba3b741c07f77": "Ogiltig indata för terminalstart",
+  "726c1ca1320813bf": "Det gick inte att flytta tråden",
   "49413c094f376c9d": "Den här miljön kunde inte rapportera användning.",
   "78a3c5c5e2ef4710": "Den här anslutningen kan inte ändra trådar eller projekt.",
   "6299380f954608f7": "Kunde inte nå den här miljön. Försök igen.",

@@ -1,3 +1,5 @@
+import { effectiveDisplayParentId } from "@t3tools/contracts";
+
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
@@ -11,7 +13,7 @@ const THREAD_LIST_MAX_FORK_DEPTH = 3;
 
 export type NestableThread = Pick<
   EnvironmentThreadShell,
-  "environmentId" | "id" | "lineage" | "group"
+  "environmentId" | "id" | "lineage" | "group" | "displayParent"
 >;
 
 /**
@@ -51,10 +53,9 @@ const NO_FORKS: readonly never[] = [];
 const threadKeyOf = (thread: NestableThread) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
-function forkParentKey(thread: NestableThread): string | null {
-  const { lineage } = thread;
-  if (lineage.relationshipToParent !== "fork" || lineage.parentThreadId === null) return null;
-  return scopedThreadKey(scopeThreadRef(thread.environmentId, lineage.parentThreadId));
+function displayParentKey(thread: NestableThread): string | null {
+  const parentId = effectiveDisplayParentId(thread);
+  return parentId === null ? null : scopedThreadKey(scopeThreadRef(thread.environmentId, parentId));
 }
 
 /** Adds or removes a parent's key in a stored collapsed list; the same list when unchanged. */
@@ -68,8 +69,8 @@ export function toggleCollapsedKey(
 }
 
 /**
- * Orders one section's threads, already sorted by the section's rule, into rows with each fork
- * under its parent. A fork nests only when its parent (same environment, same thread group) is in
+ * Orders one section's threads, already sorted by the section's rule, into rows with each thread
+ * under its display parent. A thread nests only when that parent (same environment, same thread group) is in
  * `threads`, so a thread group's rows stay together; any other thread is a root. Groups are placed per `ordering`; siblings keep their input order.
  */
 export function nestThreadListSection<T extends NestableThread>(
@@ -82,13 +83,13 @@ export function nestThreadListSection<T extends NestableThread>(
   const indexByKey = new Map<string, number>();
   threads.forEach((thread, index) => indexByKey.set(threadKeyOf(thread), index));
   const parentOf = threads.map((thread, index) => {
-    const key = forkParentKey(thread);
+    const key = displayParentKey(thread);
     const parent = key === null ? undefined : indexByKey.get(key);
     if (parent === undefined || parent === index) return -1;
     return threads[parent]!.group?.id === thread.group?.id ? parent : -1;
   });
 
-  // Resolve each thread's root; a lineage cycle is cut where the walk first revisits a thread.
+  // Resolve each thread's root; a cycle is cut where the walk first revisits a thread.
   const rootOf = new Array<number>(threads.length).fill(-1);
   for (let start = 0; start < threads.length; start += 1) {
     const path: number[] = [];
@@ -200,6 +201,64 @@ export function threadListGroupRoots<T extends NestableThread>(threads: readonly
   return nestThreadListSection(threads, { ordering: "manual" }).flatMap((row) =>
     row.depth === 0 ? [row.thread] : [],
   );
+}
+
+export interface DisplayParentMoves<T> {
+  /**
+   * Set only on an indented thread: "Move to top level" saves `{ type: "top-level" }` and lists
+   * the thread after `below`, the top-level thread whose family it leaves.
+   */
+  readonly toTopLevel: { readonly below: T } | null;
+  /** "Move back under fork origin" clears the saved choice. */
+  readonly underForkOrigin: boolean;
+}
+
+/**
+ * The display parent moves a thread's menu offers. The caller first checks that the thread's
+ * server advertises `threadDisplayParent`.
+ */
+export function resolveDisplayParentMoves<T extends NestableThread>(input: {
+  readonly thread: T;
+  /** The section that lists the thread, in list order, with the rows a collapsed parent hides. */
+  readonly section: readonly T[];
+  /** Every thread the list shows, in any section. */
+  readonly listed: readonly T[];
+  /** Every loaded thread. A cycle can pass through one this list leaves out. */
+  readonly threads: readonly T[];
+}): DisplayParentMoves<T> {
+  const key = threadKeyOf(input.thread);
+  let root: T | null = null;
+  let toTopLevel: { readonly below: T } | null = null;
+  for (const row of nestThreadListSection(input.section)) {
+    if (row.depth === 0) root = row.thread;
+    if (threadKeyOf(row.thread) !== key) continue;
+    if (row.depth > 0 && root !== null) toTopLevel = { below: root };
+    break;
+  }
+  return { toTopLevel, underForkOrigin: canReturnToForkOrigin(input) };
+}
+
+function canReturnToForkOrigin<T extends NestableThread>(input: {
+  readonly thread: T;
+  readonly listed: readonly T[];
+  readonly threads: readonly T[];
+}): boolean {
+  const { thread } = input;
+  if (thread.displayParent == null) return false;
+  const originKey = displayParentKey({ ...thread, displayParent: null });
+  if (originKey === null || originKey === displayParentKey(thread)) return false;
+  if (!input.listed.some((candidate) => threadKeyOf(candidate) === originKey)) return false;
+  const byKey = new Map(input.threads.map((candidate) => [threadKeyOf(candidate), candidate]));
+  const key = threadKeyOf(thread);
+  const seen = new Set<string>();
+  let ancestorKey: string | null = originKey;
+  while (ancestorKey !== null && !seen.has(ancestorKey)) {
+    if (ancestorKey === key) return false;
+    seen.add(ancestorKey);
+    const ancestor = byKey.get(ancestorKey);
+    ancestorKey = ancestor === undefined ? null : displayParentKey(ancestor);
+  }
+  return true;
 }
 
 /** How many of `rows` the first `groupLimit` groups span, so a page never splits a group. */

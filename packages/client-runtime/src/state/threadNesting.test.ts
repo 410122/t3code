@@ -4,11 +4,13 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   createMemoizedThreadListNester,
   nestThreadListSection,
+  resolveDisplayParentMoves,
   resolveHiddenForksStatus,
   threadListGroupsRowCount,
   toggleCollapsedKey,
   type NestableThread,
 } from "./threadNesting.ts";
+import { planMoveToTopLevel } from "./threadOrder.ts";
 import type { ThreadListRowStatusInput } from "./threadStatus.ts";
 
 const LOCAL = EnvironmentId.make("local");
@@ -19,6 +21,8 @@ function thread(
     readonly forkOf?: string;
     readonly subagentOf?: string;
     readonly environmentId?: EnvironmentId;
+    /** `null` lists at the top level; an id lists under that thread. */
+    readonly under?: string | null;
   } = {},
 ): NestableThread {
   const parent = options.forkOf ?? options.subagentOf ?? null;
@@ -35,6 +39,14 @@ function thread(
             : null,
       rootThreadId: ThreadId.make(parent ?? id),
     },
+    ...(options.under === undefined
+      ? {}
+      : {
+          displayParent:
+            options.under === null
+              ? { type: "top-level" }
+              : { type: "thread", threadId: ThreadId.make(options.under) },
+        }),
   };
 }
 
@@ -113,12 +125,144 @@ describe("nestThreadListSection", () => {
     ).toEqual(["parent@0", "other@0", "sub@0"]);
   });
 
+  it("lists each thread under its display parent, not its fork origin", () => {
+    expect(
+      rowsOf([
+        thread("origin"),
+        thread("top-level-fork", { forkOf: "origin", under: null }),
+        thread("topic"),
+        thread("moved-fork", { forkOf: "origin", under: "topic" }),
+        thread("not-a-fork", { under: "moved-fork" }),
+        thread("untouched-fork", { forkOf: "origin" }),
+      ]),
+    ).toEqual([
+      "origin@0",
+      "untouched-fork@1",
+      "top-level-fork@0",
+      "topic@0",
+      "moved-fork@1",
+      "not-a-fork@2",
+    ]);
+  });
+
+  it("lists a thread flat while its display parent is elsewhere, and indented once it returns", () => {
+    const origin = thread("origin");
+    const moved = thread("moved", { forkOf: "origin", under: "topic" });
+    expect(rowsOf([origin, moved])).toEqual(["origin@0", "moved@0"]);
+    expect(rowsOf([origin, moved, thread("topic")])).toEqual(["origin@0", "topic@0", "moved@1"]);
+  });
+
   it("lists every thread even when lineage loops", () => {
     const rows = nestThreadListSection([
       thread("a", { forkOf: "b" }),
       thread("b", { forkOf: "a" }),
     ]);
     expect(rows.map((row) => row.thread.id).toSorted()).toEqual(["a", "b"]);
+  });
+});
+
+describe("resolveDisplayParentMoves", () => {
+  const movesOf = (
+    id: string,
+    section: readonly NestableThread[],
+    elsewhere: { readonly listed?: NestableThread[]; readonly unlisted?: NestableThread[] } = {},
+  ) => {
+    const listed = [...section, ...(elsewhere.listed ?? [])];
+    const { toTopLevel, underForkOrigin } = resolveDisplayParentMoves({
+      thread: section.find((candidate) => candidate.id === id)!,
+      section,
+      listed,
+      threads: [...listed, ...(elsewhere.unlisted ?? [])],
+    });
+    return { below: toTopLevel?.below.id ?? null, underForkOrigin };
+  };
+
+  it("moves only an indented thread to the top level, below the whole family it leaves", () => {
+    const section = [
+      thread("origin"),
+      thread("fork", { forkOf: "origin" }),
+      thread("nested", { under: "fork" }),
+      thread("stranded", { forkOf: "settled" }),
+    ];
+    expect(movesOf("origin", section)).toEqual({ below: null, underForkOrigin: false });
+    expect(movesOf("fork", section)).toEqual({ below: "origin", underForkOrigin: false });
+    expect(movesOf("nested", section)).toEqual({ below: "origin", underForkOrigin: false });
+    expect(movesOf("stranded", section)).toEqual({ below: null, underForkOrigin: false });
+  });
+
+  it("moves a fork back only under a listed origin that does not list under the fork", () => {
+    const moved = thread("fork", { forkOf: "origin", under: null });
+    expect(movesOf("fork", [thread("origin"), moved]).underForkOrigin).toBe(true);
+    expect(movesOf("fork", [moved], { listed: [thread("origin")] }).underForkOrigin).toBe(true);
+    expect(movesOf("fork", [moved], { unlisted: [thread("origin")] }).underForkOrigin).toBe(false);
+    const explicit = thread("fork", { forkOf: "origin", under: "origin" });
+    expect(movesOf("fork", [thread("origin"), explicit]).underForkOrigin).toBe(false);
+    // The origin lists under the fork through another thread, here one this list does not show.
+    expect(
+      movesOf("fork", [thread("origin", { under: "between" }), moved], {
+        unlisted: [thread("between", { forkOf: "fork" })],
+      }).underForkOrigin,
+    ).toBe(false);
+  });
+});
+
+describe("planMoveToTopLevel", () => {
+  it("lists the thread directly below the family it leaves, writing only its own key", () => {
+    const row = (
+      name: string,
+      orderKey: string | null,
+      options: Parameters<typeof thread>[1] = {},
+    ) => ({
+      ...thread(name, options),
+      createdAt: "2026-01-01T00:00:00.000Z",
+      unsettledAt: null,
+      pinnedAt: "2026-01-01T00:00:00.000Z",
+      pinOrderKey: orderKey,
+      activeOrderKey: orderKey,
+    });
+    const moved = row("moved", "t", { forkOf: "fork" });
+    const rows = [
+      row("first", "b"),
+      row("parent", "f"),
+      row("fork", "c", { forkOf: "parent" }),
+      row("next", "m"),
+      moved,
+    ];
+    const plan = (section: "pinned" | "active" | "settled") =>
+      planMoveToTopLevel({
+        thread: moved,
+        below: resolveDisplayParentMoves({
+          thread: moved,
+          section: rows,
+          listed: rows,
+          threads: rows,
+        }).toTopLevel!.below,
+        section,
+        rows,
+        threads: rows,
+        reorderableEnvironmentIds: new Set([LOCAL]),
+      });
+    for (const section of ["pinned", "active"] as const) {
+      const [write, ...others] = plan(section);
+      expect(others).toEqual([]);
+      const after = rows
+        .map((entry) =>
+          entry === moved
+            ? {
+                ...moved,
+                pinOrderKey: write!.orderKey,
+                displayParent: { type: "top-level" as const },
+              }
+            : entry,
+        )
+        .toSorted((left, right) => (left.pinOrderKey! < right.pinOrderKey! ? -1 : 1));
+      expect(
+        nestThreadListSection(after, { ordering: "manual" }).map(
+          (entry) => `${entry.thread.id}@${entry.depth}`,
+        ),
+      ).toEqual(["first@0", "parent@0", "fork@1", "moved@0", "next@0"]);
+    }
+    expect(plan("settled")).toEqual([]);
   });
 });
 

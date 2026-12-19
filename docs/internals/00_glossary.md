@@ -16,6 +16,7 @@ Shared vocabulary across T3 Code. Architecture and lifecycle constraints belong 
 | Thread          | The durable conversation and work history for a project. Survives provider process exits.         |
 | Fork            | A thread started from another thread's history. Not a subagent, which lives inside its parent.    |
 | Parent thread   | The thread a fork was started from.                                                               |
+| Display parent  | The thread another thread is indented under in thread lists. Never changes the parent thread.     |
 | Turn            | One user-to-agent cycle (a run). Provider work can end before checkpoint and diff work settles.   |
 | T3 home         | The base data directory. Runtime state normally lives under its `userdata` directory.             |
 

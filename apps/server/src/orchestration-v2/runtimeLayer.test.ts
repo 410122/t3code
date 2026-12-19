@@ -40,6 +40,7 @@ import {
   TurnItemId,
   type ModelSelection,
   type OrchestrationV2Run,
+  OrchestrationV2ShellHttpSnapshot,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2RuntimeRequest,
   ProjectId,
@@ -51,6 +52,7 @@ import {
   RunAttemptId,
   RunId,
   ScheduledTaskId,
+  type ThreadDisplayParent,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -63,6 +65,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -3107,6 +3110,146 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       assert.isNotNull((yield* orchestrator.getThreadProjection(childId)).thread.deletedAt);
       assert.isNotNull((yield* orchestrator.getThreadProjection(grandchildId)).thread.deletedAt);
       assert.isNull((yield* orchestrator.getThreadProjection(otherId)).thread.deletedAt);
+    }),
+  );
+
+  it.effect("saves a thread's display parent and refuses one that would form a cycle", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projectId = ProjectId.make("display-parent-project");
+      yield* seedProject({
+        projectId,
+        title: "Display parents",
+        workspaceRoot: "/workspace/project",
+        defaultModelSelection: null,
+        createdAt: "2026-09-07T00:00:00.000Z",
+      });
+      const id = (name: string) => ThreadId.make(`display-parent-${name}`);
+      for (const name of ["origin", "topic", "gone"]) {
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`display-parent-create-${name}`),
+          threadId: id(name),
+          projectId,
+          title: name,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+      }
+      const runId = RunId.make("display-parent-origin-run");
+      const fork = (source: string, name: string, sourceRunId: RunId) =>
+        orchestrator.dispatch({
+          type: "thread.fork",
+          commandId: CommandId.make(`display-parent-fork-${name}`),
+          sourceThreadId: id(source),
+          targetThreadId: id(name),
+          sourcePoint: { type: "run", runId: sourceRunId },
+          createdBy: "user",
+          creationSource: "web",
+        });
+      const completeRun = Effect.fnUntraced(function* (name: string, completedRunId: RunId) {
+        const now = yield* DateTime.now;
+        yield* eventSink.write({
+          events: [
+            {
+              id: EventId.make(`${completedRunId}-created`),
+              type: "run.created",
+              threadId: id(name),
+              runId: completedRunId,
+              occurredAt: now,
+              payload: {
+                id: completedRunId,
+                threadId: id(name),
+                ordinal: 1,
+                providerInstanceId: modelSelection.instanceId,
+                modelSelection,
+                providerThreadId: null,
+                userMessageId: MessageId.make(`${completedRunId}-message`),
+                rootNodeId: null,
+                activeAttemptId: null,
+                status: "completed",
+                requestedAt: now,
+                startedAt: now,
+                completedAt: now,
+                checkpointId: null,
+                contextHandoffId: null,
+              },
+            },
+          ],
+        });
+      });
+      yield* completeRun("origin", runId);
+      yield* fork("origin", "fork", runId);
+
+      const wire = Schema.toCodecJson(OrchestrationV2ShellHttpSnapshot);
+      const shellOf = Effect.fnUntraced(function* (name: string) {
+        const snapshot = yield* orchestrator.getShellSnapshot();
+        const encoded = yield* Schema.encodeEffect(wire)({
+          ...snapshot,
+          projects: [],
+          compactShell: true,
+          idTable: true,
+        });
+        const decoded = yield* Schema.decodeUnknownEffect(wire)(
+          JSON.parse(JSON.stringify(encoded)),
+        );
+        return decoded.threads.find((thread) => thread.id === id(name))!;
+      });
+      let sent = 0;
+      const set = (name: string, displayParent: ThreadDisplayParent | null) =>
+        orchestrator.dispatch({
+          type: "thread.display-parent.set",
+          commandId: CommandId.make(`display-parent-set-${++sent}`),
+          threadId: id(name),
+          displayParent,
+        });
+      const under = (name: string) => ({ type: "thread" as const, threadId: id(name) });
+      const refused = (name: string, displayParent: ThreadDisplayParent | null) =>
+        set(name, displayParent).pipe(
+          Effect.flip,
+          Effect.map((error) => assert.instanceOf(error, Orchestrator.OrchestratorDispatchError)),
+        );
+
+      const untouched = yield* shellOf("fork");
+      assert.isNull(untouched.displayParent ?? null);
+      yield* TestClock.adjust("1 minute");
+      for (const choice of [{ type: "top-level" as const }, under("topic"), null]) {
+        yield* set("fork", choice);
+        const shell = yield* shellOf("fork");
+        assert.deepEqual(shell.displayParent ?? null, choice);
+        assert.deepEqual(shell.lineage, untouched.lineage);
+        assert.deepEqual(shell.updatedAt, untouched.updatedAt);
+      }
+
+      yield* refused("topic", under("missing"));
+      yield* refused("topic", under("topic"));
+      for (const type of ["thread.archive", "thread.delete"] as const) {
+        yield* orchestrator.dispatch({
+          type,
+          commandId: CommandId.make(`display-parent-${type}`),
+          threadId: id("gone"),
+        });
+        yield* refused("topic", under("gone"));
+      }
+      // The fork made no choice, so it lists under its origin.
+      yield* refused("origin", under("fork"));
+      yield* set("fork", { type: "top-level" });
+      yield* set("topic", under("fork"));
+      yield* set("origin", under("topic"));
+      yield* refused("fork", null);
+      yield* refused("fork", under("origin"));
+      assert.deepEqual((yield* shellOf("fork")).displayParent, { type: "top-level" });
+
+      const forkRunId = RunId.make("display-parent-fork-run");
+      yield* completeRun("fork", forkRunId);
+      yield* fork("fork", "fork-of-fork", forkRunId);
+      assert.isNull((yield* shellOf("fork-of-fork")).displayParent ?? null);
     }),
   );
 

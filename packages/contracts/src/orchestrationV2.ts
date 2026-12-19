@@ -599,6 +599,34 @@ export const sameThreadGroup = (
   b: ThreadGroup | null | undefined,
 ) => a?.id === b?.id && a?.name === b?.name && iconKey(a?.icon) === iconKey(b?.icon);
 
+/**
+ * Where the user indented a thread in thread lists. Absent or null is no choice, which lists a
+ * fork under its origin. Presentation only: `lineage` keeps the real fork origin.
+ */
+export const ThreadDisplayParent = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("top-level") }),
+  Schema.Struct({ type: Schema.Literal("thread"), threadId: ThreadId }),
+]);
+export type ThreadDisplayParent = typeof ThreadDisplayParent.Type;
+
+export const sameThreadDisplayParent = (
+  a: ThreadDisplayParent | null | undefined,
+  b: ThreadDisplayParent | null | undefined,
+) =>
+  a?.type === b?.type &&
+  (a?.type === "thread" ? a.threadId : null) === (b?.type === "thread" ? b.threadId : null);
+
+/** The thread that `thread` is indented under in lists that show both, or null at the top level. */
+export const effectiveDisplayParentId = (thread: {
+  readonly lineage: OrchestrationV2AppThreadLineage;
+  readonly displayParent?: ThreadDisplayParent | null | undefined;
+}): ThreadId | null => {
+  if (thread.displayParent != null) {
+    return thread.displayParent.type === "thread" ? thread.displayParent.threadId : null;
+  }
+  return thread.lineage.relationshipToParent === "fork" ? thread.lineage.parentThreadId : null;
+};
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -658,6 +686,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  displayParent: Schema.optional(Schema.NullOr(ThreadDisplayParent)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
@@ -2799,6 +2828,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  displayParent: Schema.optional(Schema.NullOr(ThreadDisplayParent)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2890,6 +2920,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
+  displayParent: OrchestrationV2ThreadShell.fields.displayParent,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
@@ -3701,6 +3732,13 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     group: Schema.NullOr(ThreadGroup),
     expectedGroup: Schema.optional(Schema.NullOr(ThreadGroup)),
+  }),
+  Schema.Struct({
+    /** Null clears the choice. Rejected when the parent is gone or would end up under the thread. */
+    type: Schema.Literal("thread.display-parent.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    displayParent: Schema.NullOr(ThreadDisplayParent),
   }),
   Schema.Struct({
     /** Replaces the thread's tool switches; the next turn starts a session with them. */

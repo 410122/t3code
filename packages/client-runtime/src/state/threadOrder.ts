@@ -2,8 +2,11 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { mSource, msg, type M } from "gt-i18n";
 
 import type { EnvironmentThreadShell } from "./models.ts";
+import type { ThreadListSection } from "./threadList.ts";
+import { threadListGroupRoots, type NestableThread } from "./threadNesting.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import {
+  type ActiveOrder,
   activeOrderKeyAt,
   activeSortKeys,
   generateSpreadPinOrderKeys,
@@ -137,20 +140,23 @@ function savedOrder(row: OrderRow, section: PendingThreadOrder["section"]) {
 }
 
 /** Each row's sort key. Active keys depend on the row's group, hence the whole list. */
-function sortKeys(
-  rows: readonly OrderRow[],
+function sortKeys<T extends OrderRow>(
+  rows: readonly T[],
   section: PendingThreadOrder["section"],
-  context: readonly OrderRow[] = rows,
-): ReadonlyMap<OrderRow, string | null> {
+  context: readonly T[] = rows,
+  activeOrder?: ActiveOrder<T>,
+): ReadonlyMap<T, string | null> {
   return section === "active"
-    ? activeSortKeys(rows, undefined, context)
+    ? activeSortKeys(rows, activeOrder, context)
     : new Map(rows.map((row) => [row, storedKey(row, section)]));
 }
 
-export function createThreadMovePlanner(input: {
-  readonly ordered: readonly OrderRow[];
-  readonly allThreads?: readonly OrderRow[];
+export function createThreadMovePlanner<T extends OrderRow>(input: {
+  readonly ordered: readonly T[];
+  readonly allThreads?: readonly T[];
   readonly section: PendingThreadOrder["section"];
+  /** How the list places Active threads when not by order key alone, as with Working on. */
+  readonly activeOrder?: ActiveOrder<T> | undefined;
   readonly reorderableEnvironmentIds: ReadonlySet<EnvironmentId>;
 }) {
   const orderedIds = input.ordered.map(rowId);
@@ -159,7 +165,7 @@ export function createThreadMovePlanner(input: {
     ...(input.allThreads ?? input.ordered).map(
       (row) => [rowId(row), storedKey(row, input.section)] as const,
     ),
-    ...[...sortKeys(input.ordered, input.section, input.allThreads)].map(
+    ...[...sortKeys(input.ordered, input.section, input.allThreads, input.activeOrder)].map(
       ([row, key]) => [rowId(row), key] as const,
     ),
   ]);
@@ -187,6 +193,40 @@ export function createThreadMovePlanner(input: {
       ? null
       : assignments;
   };
+}
+
+/**
+ * The order keys that list a thread directly below the family it leaves for the top level, with
+ * `below` from `resolveDisplayParentMoves`. Empty where the section is not ordered by hand or the
+ * place cannot be saved; the thread then lists by the order it already has.
+ */
+export function planMoveToTopLevel<T extends OrderRow & NestableThread>(input: {
+  readonly thread: T;
+  readonly below: T;
+  /** The section that lists the thread, as given to `resolveDisplayParentMoves`. */
+  readonly section: ThreadListSection;
+  readonly rows: readonly T[];
+  readonly threads: readonly T[];
+  readonly reorderableEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly activeOrder?: ActiveOrder<T> | undefined;
+}): readonly { readonly id: string; readonly orderKey: string }[] {
+  const { section } = input;
+  if (section !== "pinned" && section !== "active") return [];
+  const assignments =
+    createThreadMovePlanner({
+      ordered: threadListGroupRoots(input.rows),
+      allThreads: input.threads,
+      section,
+      reorderableEnvironmentIds: input.reorderableEnvironmentIds,
+      activeOrder: input.activeOrder,
+    })(rowId(input.thread), { targetId: rowId(input.below), section, placement: "after" }) ?? [];
+  // A pinned group also lists unpinned members, whose pin order the server refuses.
+  const unpinned = new Set(
+    section === "pinned"
+      ? input.threads.flatMap((row) => (row.pinnedAt == null ? [rowId(row)] : []))
+      : [],
+  );
+  return assignments.some(({ id }) => unpinned.has(id)) ? [] : assignments;
 }
 
 export interface ThreadMoveAvailability {

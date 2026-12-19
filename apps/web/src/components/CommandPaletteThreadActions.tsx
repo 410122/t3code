@@ -10,6 +10,8 @@ import {
   GitBranchIcon,
   HashIcon,
   type LucideIcon,
+  ListIndentDecreaseIcon,
+  ListIndentIncreaseIcon,
   ListTreeIcon,
   UngroupIcon,
   MailOpenIcon,
@@ -35,6 +37,8 @@ import {
 import { THREAD_ACTION_SHORTCUTS, type ThreadActionMenuId } from "./threadActionMenu.logic";
 
 const ICONS: Record<string, LucideIcon> = {
+  "list-indent-decrease": ListIndentDecreaseIcon,
+  "list-indent-increase": ListIndentIncreaseIcon,
   "list-tree": ListTreeIcon,
   ungroup: UngroupIcon,
   archive: ArchiveIcon,
