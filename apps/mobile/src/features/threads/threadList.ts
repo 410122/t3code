@@ -34,6 +34,7 @@ import {
   partitionThreadList,
   threadGroupHeadingsEqual,
   withThreadGroupHeadings,
+  type ThreadListPartition,
   type ThreadListSection,
   type ThreadListGroupHeading,
   type ThreadListGroupHeadingPlacement,
@@ -75,6 +76,7 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
+import { displayParentMoveKey } from "./threadDisplayParent";
 import type { ThreadMoveAvailability } from "./threadOrder";
 
 import { relativeTime } from "../../lib/time";
@@ -306,7 +308,7 @@ export function getThreadListOrderedSection(input: {
   readonly now: string;
   readonly delegatedUnderParent?: ReadonlySet<string>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
-  /** Leave out forks listed under a parent: moves reorder whole groups by the parent's key. */
+  /** Leave out threads nested under another: moves reorder whole groups by the parent's key. */
   readonly groupsOnly?: boolean;
 }): EnvironmentThreadShell[] {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
@@ -353,12 +355,13 @@ export interface ThreadListItem {
   readonly pinned: boolean;
   readonly wokeAt: string | null;
   readonly isLast: boolean;
-  /** Set on forks and on parents whose forks list in the same section. */
+  /** Set on nested threads and on threads that others nest under in the same section. */
   readonly nesting?: ThreadListNesting;
 }
 
 export interface ThreadListLayout {
   readonly items: ThreadListItem[];
+  readonly partition: ThreadListPartition<EnvironmentThreadShell>;
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
   readonly hiddenSettledCount: number;
   /** The settled rows the shelf may list, before its visible limit. */
@@ -390,6 +393,8 @@ export interface ThreadListThreadRow {
   readonly reorderSupported: boolean;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+  readonly canMoveToTopLevel: boolean;
+  readonly canMoveUnderForkOrigin: boolean;
 }
 
 export interface ThreadListPendingListItem {
@@ -474,7 +479,9 @@ export function threadListRowsAreEqual(
         previous.hasQueuedMessages === item.hasQueuedMessages &&
         previous.reorderSupported === item.reorderSupported &&
         previous.canMoveUp === item.canMoveUp &&
-        previous.canMoveDown === item.canMoveDown
+        previous.canMoveDown === item.canMoveDown &&
+        previous.canMoveToTopLevel === item.canMoveToTopLevel &&
+        previous.canMoveUnderForkOrigin === item.canMoveUnderForkOrigin
       );
     case "list-group":
       return (
@@ -560,6 +567,8 @@ export function buildThreadListRowItems(input: {
   readonly workingShelfEnabled?: boolean;
   readonly queuedThreadKeys?: ReadonlySet<string>;
   readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
+  /** From `listDisplayParentMoves`. */
+  readonly displayParentMoveKeys?: ReadonlySet<string>;
   readonly shelfPreferencesLoading?: boolean;
   readonly groupHeadings?: ThreadListLayout["groupHeadings"];
   readonly resolve?: MessageResolver;
@@ -610,6 +619,12 @@ export function buildThreadListRowItems(input: {
       reorderSupported,
       canMoveUp: move?.canMoveUp === true,
       canMoveDown: move?.canMoveDown === true,
+      canMoveToTopLevel:
+        input.displayParentMoveKeys?.has(displayParentMoveKey(item.thread, "move-top-level")) ===
+        true,
+      canMoveUnderForkOrigin:
+        input.displayParentMoveKeys?.has(displayParentMoveKey(item.thread, "move-fork-origin")) ===
+        true,
     };
   });
   const pendingItems = input.pendingTasks.map((pendingTask, index): ThreadListRowItem => ({
@@ -702,7 +717,7 @@ type ThreadRow = ThreadListRow<EnvironmentThreadShell>;
 const nestingFields = (nesting: ThreadListNesting) =>
   nesting.depth > 0 || nesting.hasForks ? { nesting } : {};
 
-// The whole section in list order, forks a collapsed parent hides included.
+// The whole section in list order, nested threads a collapsed one hides included.
 const sectionThreadsOfRows = (rows: readonly ThreadRow[]) =>
   rows.flatMap((row) => [row.thread, ...row.hiddenForks]);
 
@@ -731,7 +746,7 @@ export function buildThreadListItems(input: {
   readonly selectedThreadKey?: string | null;
   /** Defaults to the selected thread; null once the user collapsed the group holding it. */
   readonly revealThreadKey?: string | null;
-  /** Scoped keys of parents whose forks the user collapsed on this device. */
+  /** Scoped keys of threads whose nested threads the user collapsed on this device. */
   readonly collapsedForkParentKeys?: readonly string[];
   readonly queuedThreadKeys?: ReadonlySet<string>;
   /** Whether the shelf may list a settled row yet; older settled rows load in pages. */
@@ -805,7 +820,7 @@ export function buildThreadListItems(input: {
     const slim = new Set([...partition.snoozedThreads, ...partition.settledThreads]);
     const snoozedThreads = new Set(partition.snoozedThreads);
     const pinnedThreads = new Set(partition.pinnedThreads);
-    // A matching fork nests under its parent only when the parent matches too.
+    // A match nests under its display parent only when that thread matches too.
     const results = nestThreadListSection([...titleMatches, ...contentMatches]);
     return {
       items: results.map(({ thread, ...nesting }, index) => ({
@@ -817,6 +832,7 @@ export function buildThreadListItems(input: {
         isLast: index === results.length - 1,
         ...nestingFields(nesting),
       })),
+      partition,
       hiddenSettledCount: 0,
       listedSettledThreads: [],
       workingCount: 0,
@@ -849,7 +865,7 @@ export function buildThreadListItems(input: {
     projectFolders !== null
       ? []
       : workingShelfEnabled
-        ? nestThreadListSection(partition.activeThreads, nesting)
+        ? nestThreadListSection(partition.activeThreads, manualNesting)
         : nestThreadListSection(
             adjacentGroupMembers(
               applyPendingThreadOrder(partition.activeThreads, "active", pending),
@@ -863,7 +879,7 @@ export function buildThreadListItems(input: {
   const workingThreads = sectionThreadsOfRows(workingRows);
   const snoozedThreads = sectionThreadsOfRows(snoozedRows);
   const settledThreads = sectionThreadsOfRows(settledRows);
-  // The settled page counts groups, so a page boundary never splits a parent from its forks.
+  // The settled page counts groups, so a page boundary never splits a thread from those nested under it.
   const listedSettledRows = nestThreadListSection(
     input.isListedSettled ? settledThreads.filter(input.isListedSettled) : settledThreads,
   );
@@ -884,7 +900,7 @@ export function buildThreadListItems(input: {
     unloadedSettledCount: input.unloadedSettledCount,
   });
 
-  // A collapsed shelf or a settled page can leave a fork without its parent; that fork lists flat.
+  // A collapsed shelf or a settled page can leave out a display parent; threads under it list flat.
   const visibleRows = (
     rendered: readonly EnvironmentThreadShell[],
     section: readonly EnvironmentThreadShell[],
@@ -988,6 +1004,7 @@ export function buildThreadListItems(input: {
   }
   return {
     items,
+    partition,
     projectFolders: builtFolders?.folders ?? null,
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,

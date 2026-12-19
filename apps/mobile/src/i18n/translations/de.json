@@ -14586,14 +14586,18 @@
   "8e371011c030c973": ["+", ["percent"], " % in ", ["duration"]],
   "09a9781f13a37267": "Forks einklappen",
   "b751f8b75eb1403e": "Forks ausklappen",
-  "ceef6e97132dfabd": [
+  "8a72324e108e2b6b": "Verschachtelte Threads einklappen",
+  "b5080319d6cb47c1": "Verschachtelte Threads ausklappen",
+  "94b50ca3966a6e02": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Fork ausgeblendet"],
-        "other": [["count"], " Forks ausgeblendet"]
+        "one": [["count"], " verschachtelter Thread ausgeblendet"],
+        "other": [["count"], " verschachtelte Threads ausgeblendet"]
       }
     ]
-  ]
+  ],
+  "7d7ac887e18608c0": "Auf oberste Ebene verschieben",
+  "de8f6632a2302eda": "Zurück unter den Fork-Ursprung verschieben"
 }

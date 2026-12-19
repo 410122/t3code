@@ -14533,14 +14533,18 @@
   "8e371011c030c973": ["+", ["percent"], "% em ", ["duration"]],
   "09a9781f13a37267": "Recolher forks",
   "b751f8b75eb1403e": "Expandir forks",
-  "ceef6e97132dfabd": [
+  "8a72324e108e2b6b": "Recolher threads aninhadas",
+  "b5080319d6cb47c1": "Expandir threads aninhadas",
+  "94b50ca3966a6e02": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fork oculto"],
-        "other": [["count"], " forks ocultos"]
+        "one": [["count"], " thread aninhada oculta"],
+        "other": [["count"], " threads aninhadas ocultas"]
       }
     ]
-  ]
+  ],
+  "7d7ac887e18608c0": "Mover para o nível superior",
+  "de8f6632a2302eda": "Mover de volta para baixo da origem do fork"
 }

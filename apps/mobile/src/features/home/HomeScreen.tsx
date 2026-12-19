@@ -71,6 +71,10 @@ import {
   useThreadList,
   useThreadListSnoozePresets,
 } from "../threads/useThreadList";
+import {
+  useDisplayParentSource,
+  useMoveThreadDisplayParent,
+} from "../threads/useThreadDisplayParent";
 import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
 import { useThreadListNow } from "../threads/use-thread-list-now";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
@@ -535,12 +539,14 @@ export function HomeScreen(props: HomeScreenProps) {
     useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
+  const displayParents = useDisplayParentSource();
   const {
     layout: threadListLayout,
     items: threadListItems,
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
+    inbox,
   } = useThreadList({
     threads: props.threads,
     pendingTasks: props.pendingTasks,
@@ -570,6 +576,14 @@ export function HomeScreen(props: HomeScreenProps) {
     revealThreadKey,
     collapsedForkParentKeys,
     toggledGroupKeys,
+    displayParents,
+  });
+  const moveDisplayParent = useMoveThreadDisplayParent({
+    environmentId: props.selectedEnvironmentId,
+    projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
+    workingShelfEnabled,
+    projectFolders,
+    inbox,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -863,6 +877,9 @@ export function HomeScreen(props: HomeScreenProps) {
         reorderSupported={item.reorderSupported}
         canMoveUp={item.canMoveUp}
         canMoveDown={item.canMoveDown}
+        canMoveToTopLevel={item.canMoveToTopLevel}
+        canMoveUnderForkOrigin={item.canMoveUnderForkOrigin}
+        onMoveDisplayParent={moveDisplayParent}
         onSnoozeThread={handleSnoozeThread}
         onUnsnoozeThread={handleUnsnoozeThread}
         onUnsettleThread={handleUnsettleThread}
