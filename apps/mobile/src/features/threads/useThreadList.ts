@@ -29,6 +29,7 @@ import {
   threadListLayoutTime,
   type ThreadListItem,
 } from "./threadList";
+import { type DisplayParentSource, listDisplayParentMoves } from "./threadDisplayParent";
 import { computeThreadMoveAvailability } from "./threadOrder";
 
 /**
@@ -192,6 +193,8 @@ export function useThreadList(input: {
   readonly selectedThreadKey: string | null;
   readonly revealThreadKey: string | null;
   readonly collapsedForkParentKeys: readonly string[];
+  /** From `useDisplayParentSource`; without it no row offers a display parent move. */
+  readonly displayParents?: DisplayParentSource;
 }) {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
@@ -362,6 +365,19 @@ export function useThreadList(input: {
       scopes,
     ],
   );
+  const { displayParents } = input;
+  const displayParentMoves = useMemo(
+    () =>
+      displayParents === undefined
+        ? []
+        : listDisplayParentMoves({
+            partition: layout.partition,
+            projectFolders,
+            source: displayParents,
+          }),
+    [layout.partition, projectFolders, displayParents],
+  );
+  const displayParentMoveKeys = useKeySet(displayParentMoves.join("\n"));
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
     layout.listedSettledThreads,
@@ -416,6 +432,7 @@ export function useThreadList(input: {
       workingShelfEnabled: activeReorderDisabled,
       queuedThreadKeys: input.queuedThreadKeys,
       moveAvailability,
+      displayParentMoveKeys,
       shelfPreferencesLoading: !input.shelfPreferencesLoaded,
       groupHeadings: layout.groupHeadings,
       resolve: messages,
@@ -432,10 +449,18 @@ export function useThreadList(input: {
     activeReorderDisabled,
     input.queuedThreadKeys,
     moveAvailability,
+    displayParentMoveKeys,
     input.shelfPreferencesLoaded,
     messages,
   ]);
-  return { layout, items, contentOnlyThreadKeys, olderSettledShelf, olderSettledFailed };
+  return {
+    layout,
+    items,
+    contentOnlyThreadKeys,
+    olderSettledShelf,
+    olderSettledFailed,
+    inbox,
+  };
 }
 
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();

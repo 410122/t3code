@@ -14549,14 +14549,18 @@
   "8e371011c030c973": ["+", ["percent"], " % en ", ["duration"]],
   "09a9781f13a37267": "Contraer bifurcaciones",
   "b751f8b75eb1403e": "Expandir bifurcaciones",
-  "ceef6e97132dfabd": [
+  "8a72324e108e2b6b": "Contraer hilos anidados",
+  "b5080319d6cb47c1": "Expandir hilos anidados",
+  "94b50ca3966a6e02": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " bifurcación oculta"],
-        "other": [["count"], " bifurcaciones ocultas"]
+        "one": [["count"], " hilo anidado oculto"],
+        "other": [["count"], " hilos anidados ocultos"]
       }
     ]
-  ]
+  ],
+  "7d7ac887e18608c0": "Mover al nivel superior",
+  "de8f6632a2302eda": "Volver a poner bajo el hilo de origen de la bifurcación"
 }

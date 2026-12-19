@@ -15665,14 +15665,18 @@
   "8e371011c030c973": ["+", ["percent"], "% za ", ["duration"]],
   "09a9781f13a37267": "Zwiń forki",
   "b751f8b75eb1403e": "Rozwiń forki",
-  "ceef6e97132dfabd": [
+  "8a72324e108e2b6b": "Zwiń zagnieżdżone wątki",
+  "b5080319d6cb47c1": "Rozwiń zagnieżdżone wątki",
+  "94b50ca3966a6e02": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fork ukryty"],
-        "other": [["count"], " forków ukrytych"]
+        "one": [["count"], " zagnieżdżony wątek ukryty"],
+        "other": [["count"], " zagnieżdżonych wątków ukrytych"]
       }
     ]
-  ]
+  ],
+  "7d7ac887e18608c0": "Przenieś na najwyższy poziom",
+  "de8f6632a2302eda": "Przenieś z powrotem pod wątek źródłowy forka"
 }

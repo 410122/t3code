@@ -63,6 +63,7 @@ import {
   useThreadList,
   useThreadListSnoozePresets,
 } from "./useThreadList";
+import { useDisplayParentSource, useMoveThreadDisplayParent } from "./useThreadDisplayParent";
 import { useSidebarRowThreadKey } from "./useSidebarRowThreadKey";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { requestThreadMessageJump } from "./threadMessageJump";
@@ -379,12 +380,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
+  const displayParents = useDisplayParentSource();
   const {
     layout: threadListLayout,
     items: threadListItems,
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
+    inbox,
   } = useThreadList({
     threads: launchingThreads,
     pendingTasks,
@@ -414,6 +417,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     revealThreadKey,
     collapsedForkParentKeys,
     toggledGroupKeys,
+    displayParents,
+  });
+  const moveDisplayParent = useMoveThreadDisplayParent({
+    environmentId: options.selectedEnvironmentId,
+    projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
+    workingShelfEnabled,
+    projectFolders,
+    inbox,
   });
   const visibleThreads = threadListItems.flatMap((item) =>
     item.type === "list-thread" ? [item.item.thread] : [],
@@ -687,6 +698,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             reorderSupported={item.reorderSupported}
             canMoveUp={item.canMoveUp}
             canMoveDown={item.canMoveDown}
+            canMoveToTopLevel={item.canMoveToTopLevel}
+            canMoveUnderForkOrigin={item.canMoveUnderForkOrigin}
+            onMoveDisplayParent={moveDisplayParent}
             onSnoozeThread={snoozeThread}
             onUnsnoozeThread={unsnoozeThread}
             onUnsettleThread={unsettleThread}

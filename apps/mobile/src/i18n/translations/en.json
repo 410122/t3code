@@ -14312,14 +14312,18 @@
   "8e371011c030c973": ["+", ["percent"], "% in ", ["duration"]],
   "09a9781f13a37267": "Collapse forks",
   "b751f8b75eb1403e": "Expand forks",
-  "ceef6e97132dfabd": [
+  "8a72324e108e2b6b": "Collapse nested threads",
+  "b5080319d6cb47c1": "Expand nested threads",
+  "94b50ca3966a6e02": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fork hidden"],
-        "other": [["count"], " forks hidden"]
+        "one": [["count"], " nested thread hidden"],
+        "other": [["count"], " nested threads hidden"]
       }
     ]
-  ]
+  ],
+  "7d7ac887e18608c0": "Move to top level",
+  "de8f6632a2302eda": "Move back under fork origin"
 }

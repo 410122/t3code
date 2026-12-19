@@ -14398,14 +14398,18 @@
   "8e371011c030c973": ["+", ["percent"], " % om ", ["duration"]],
   "09a9781f13a37267": "Fäll ihop forkar",
   "b751f8b75eb1403e": "Fäll ut forkar",
-  "ceef6e97132dfabd": [
+  "8a72324e108e2b6b": "Fäll ihop nästlade trådar",
+  "b5080319d6cb47c1": "Fäll ut nästlade trådar",
+  "94b50ca3966a6e02": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fork dold"],
-        "other": [["count"], " forkar dolda"]
+        "one": [["count"], " nästlad tråd dold"],
+        "other": [["count"], " nästlade trådar dolda"]
       }
     ]
-  ]
+  ],
+  "7d7ac887e18608c0": "Flytta till översta nivån",
+  "de8f6632a2302eda": "Flytta tillbaka under forkens ursprung"
 }

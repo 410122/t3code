@@ -21,6 +21,7 @@ import { threadArrangementOpenAtom } from "../../state/thread-order";
 import { staleThreadRowEnvironmentIdsAtom, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
+import type { DisplayParentMove } from "./threadDisplayParent";
 import type { ThreadMoveDestination } from "./threadOrder";
 import type {
   EnvironmentProject,
@@ -391,7 +392,7 @@ export function ThreadRowStatus(props: {
   );
 }
 
-/** Matches the web sidebar's per-generation fork indent. */
+/** Matches the web sidebar's indent per nesting level. */
 const FORK_INDENT_PER_DEPTH = 16;
 
 function hiddenForksStatusLabel(status: HiddenForksStatus | null): StatusLabel | undefined {
@@ -401,7 +402,7 @@ function hiddenForksStatusLabel(status: HiddenForksStatus | null): StatusLabel |
     : threadRowStatusLabel(status, { goalActive: false, unread: false });
 }
 
-/** A parent's chevron; while collapsed it also shows how many forks hide and the most urgent one. */
+/** Collapses nested threads; while collapsed it shows how many hide and the most urgent status. */
 function ThreadForkToggle(props: {
   readonly expanded: boolean;
   readonly hiddenForkCount: number;
@@ -416,7 +417,7 @@ function ThreadForkToggle(props: {
   const status = hiddenForksStatusLabel(props.hiddenForksStatus);
   return (
     <Pressable
-      accessibilityLabel={props.expanded ? gt`Collapse forks` : gt`Expand forks`}
+      accessibilityLabel={props.expanded ? gt`Collapse nested threads` : gt`Expand nested threads`}
       accessibilityRole="button"
       accessibilityState={{ expanded: props.expanded }}
       className="-my-2 -ml-1.5 flex-row items-center gap-0.5 py-2 pl-1.5 pr-1"
@@ -1432,6 +1433,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   ) => void;
   readonly canMoveUp?: boolean;
   readonly canMoveDown?: boolean;
+  readonly canMoveToTopLevel?: boolean;
+  readonly canMoveUnderForkOrigin?: boolean;
+  readonly onMoveDisplayParent?: (thread: EnvironmentThreadShell, move: DisplayParentMove) => void;
   readonly onSwipeableWillOpen: (methods: SwipeableMethods) => void;
   readonly onSwipeableClose: (methods: SwipeableMethods) => void;
   readonly activationKey?: string;
@@ -1470,6 +1474,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onUnpinThread,
     onSetThreadAutoSettle,
     onMoveThread,
+    onMoveDisplayParent,
     onToggleForks,
     nesting,
     onStartMultiSelect,
@@ -1604,8 +1609,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       ? gt`${plural(
           { count: hiddenForkCount },
           {
-            one: part`${{ count: hiddenForkCount }} fork hidden`,
-            other: part`${{ count: hiddenForkCount }} forks hidden`,
+            one: part`${{ count: hiddenForkCount }} nested thread hidden`,
+            other: part`${{ count: hiddenForkCount }} nested threads hidden`,
           },
         )}`
       : null;
@@ -1615,7 +1620,12 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const forkAccessibilityActions = useMemo(
     () =>
       canToggleForks
-        ? [{ name: "toggleForks", label: forksExpanded ? gt`Collapse forks` : gt`Expand forks` }]
+        ? [
+            {
+              name: "toggleForks",
+              label: forksExpanded ? gt`Collapse nested threads` : gt`Expand nested threads`,
+            },
+          ]
         : [],
     [canToggleForks, forksExpanded, gt],
   );
@@ -1776,6 +1786,23 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           : [],
     [gt, props.canMoveDown, props.canMoveUp, props.pinningSupported, props.reorderSupported],
   );
+  const displayParentMenuItems = useMemo<MenuAction[]>(
+    () => [
+      ...(props.canMoveToTopLevel === true
+        ? [{ id: "move-top-level", title: gt`Move to top level`, image: "decrease.indent" }]
+        : []),
+      ...(props.canMoveUnderForkOrigin === true
+        ? [
+            {
+              id: "move-fork-origin",
+              title: gt`Move back under fork origin`,
+              image: "increase.indent",
+            },
+          ]
+        : []),
+    ],
+    [gt, props.canMoveToTopLevel, props.canMoveUnderForkOrigin],
+  );
   const pinMenuItems = useMemo<MenuAction[]>(
     () =>
       props.pinningSupported
@@ -1896,6 +1923,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     const groupsUnderMore = Platform.OS === "ios";
     const organizeBase: MenuAction[] = [
       ...(groupsUnderMore ? [] : groupMenuItems),
+      ...displayParentMenuItems,
       ...(canMoveWorkspace
         ? [
             {
@@ -2023,6 +2051,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     canContinueElsewhere,
     canMoveWorkspace,
     canTurnIntoProject,
+    displayParentMenuItems,
     groupMenuItems,
     onStartMultiSelect,
     thread.runtime,
@@ -2061,6 +2090,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       if (nativeEvent.event === "arrange") appAtomRegistry.set(threadArrangementOpenAtom, true);
       if (nativeEvent.event === "move-up") handleMoveUp();
       if (nativeEvent.event === "move-down") handleMoveDown();
+      if (nativeEvent.event === "move-top-level" || nativeEvent.event === "move-fork-origin")
+        onMoveDisplayParent?.(thread, nativeEvent.event);
       if (nativeEvent.event === "archive") handleArchive();
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
@@ -2130,6 +2161,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     [
       gt,
       m,
+      onMoveDisplayParent,
       onNewThreadOnBranch,
       onStartMultiSelect,
       thread,

@@ -98,6 +98,8 @@ import IconLetterSpacing from "@tabler/icons-react-native/IconLetterSpacing";
 import IconMicrophone from "@tabler/icons-react-native/IconMicrophone";
 import IconLink from "@tabler/icons-react-native/IconLink";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
+import IconIndentDecrease from "@tabler/icons-react-native/IconIndentDecrease";
+import IconIndentIncrease from "@tabler/icons-react-native/IconIndentIncrease";
 import IconListTree from "@tabler/icons-react-native/IconListTree";
 import IconMenu2 from "@tabler/icons-react-native/IconMenu2";
 import IconMessageCircleQuestion from "@tabler/icons-react-native/IconMessageCircleQuestion";
@@ -256,6 +258,8 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   link: IconLink,
   "list.number": IconListNumbers,
   "list.bullet.indent": IconListTree,
+  "decrease.indent": IconIndentDecrease,
+  "increase.indent": IconIndentIncrease,
   "line.3.horizontal": IconMenu2,
   "line.3.horizontal.decrease": IconFilter,
   "line.3.horizontal.decrease.circle": IconFilter,
