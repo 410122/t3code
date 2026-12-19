@@ -1263,6 +1263,7 @@ export function useThreadActions() {
     requestThreadGroupUnpinConfirmation,
     reorderPinnedThread,
     reorderActiveThread,
+    runUndoPlan,
     markThreadUnread,
     setThreadAutoSettle,
     turnThreadIntoProject: (target: ScopedThreadRef) =>

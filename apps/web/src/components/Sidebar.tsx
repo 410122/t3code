@@ -32,6 +32,7 @@ import {
   effectiveSnoozed,
   threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
+import { planThreadUndo } from "@t3tools/client-runtime/state/thread-undo";
 import {
   asLaunchingThread,
   createInboxReturnTracker,
@@ -458,8 +459,10 @@ type SidebarOptimisticDrop = {
   readonly assignedKeys: ReadonlyMap<string, string>;
   /** Set when the drop moves the thread to another group (`to`), or out of its group. */
   readonly group?: { readonly from: string | null; readonly to: ThreadGroup | null };
-  /** Set when the drop saves a display parent. The drop then holds until every save ends. */
+  /** Set when the drop saves a display parent. */
   readonly displayParent?: ThreadDisplayParent | null;
+  /** Holds a drop with several saves until its handler sees them all end, so none shows alone. */
+  readonly saving?: boolean;
 };
 
 interface SidebarThreadPartitionInput {
@@ -1114,8 +1117,7 @@ function isOptimisticDropReleased(input: {
   ) {
     return true;
   }
-  // Two saves make up this drop. Its handler releases it once both end, so neither shows alone.
-  if (optimisticDrop.displayParent !== undefined) return false;
+  if (optimisticDrop.saving) return false;
   // The group write goes last, so the drop holds its place until that write lands.
   // With thread groups off the shells list no group, so the write could never show here.
   if (
@@ -1299,6 +1301,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     turnThreadIntoProject,
     reorderPinnedThread,
     reorderActiveThread,
+    runUndoPlan,
     markThreadUnread,
     archiveThread,
     deleteThread,
@@ -3199,7 +3202,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           : pinnedKeysById,
       assignedKeys: new Map(assignments.map(({ id, orderKey }) => [id, orderKey])),
       ...(group ? { group } : {}),
-      ...(displayParent === undefined ? {} : { displayParent }),
+      ...(displayParent === undefined ? {} : { displayParent, saving: true }),
     };
     setOptimisticDrop(drop);
     // A thread dropped into a collapsed list must stay visible.
@@ -3209,12 +3212,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const release = () => setOptimisticDrop((current) => (current === drop ? null : current));
     const savedKeys = new Set<string>();
     const pinnedRefs: ScopedThreadRef[] = [];
+    let unpinned = false;
+    let woken = false;
     const saveDisplayParent = (choice: ThreadDisplayParent | null) =>
       setThreadDisplayParent({
         environmentId: activeThread.environmentId,
         input: { threadId: activeThread.id, displayParent: choice },
       });
-    /** Puts back the display parent, order keys and pins after a later save of the drop fails. */
+    /**
+     * Puts back the display parent, order keys and section after a later save of the drop fails.
+     * A reopened thread stays open: settling again would date it now and end its session.
+     */
     const restorePlacement = async () => {
       const pinned = target.section === "pinned";
       const keys = planSidebarOrderRestore({
@@ -3224,6 +3232,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         keysById: pinned ? pinnedKeysById : activeKeysById,
         written: savedKeys,
       });
+      // `keys` covers the section dropped into. A thread from another one can have a key there too.
+      const ownKey = pinned ? activeThread.pinOrderKey : activeThread.activeOrderKey;
+      const restoresOwnKey =
+        savedKeys.has(activeKey) && ownKey != null && !keys.some(({ id }) => id === activeKey);
       await Promise.all([
         saveDisplayParent(activeThread.displayParent ?? null).then((result) =>
           // The previous display parent can be archived by now, and the server refuses it then.
@@ -3233,12 +3245,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ...pinnedRefs.map(({ environmentId, threadId }) =>
           revertPin({ environmentId, input: { threadId } }),
         ),
-        ...keys.flatMap(({ id, orderKey }) => {
-          const ref = parseScopedThreadKey(id);
-          if (ref === null) return [];
-          return [pinned ? reorderPinnedThread(ref, orderKey) : reorderActiveThread(ref, orderKey)];
-        }),
+        ...[...keys, ...(restoresOwnKey ? [{ id: activeKey, orderKey: ownKey }] : [])].flatMap(
+          ({ id, orderKey }) => {
+            const ref = parseScopedThreadKey(id);
+            if (ref === null) return [];
+            return [
+              pinned ? reorderPinnedThread(ref, orderKey) : reorderActiveThread(ref, orderKey),
+            ];
+          },
+        ),
       ]);
+      // Last: the server refuses Active order keys on a pinned thread, and a pin ends a snooze.
+      if (unpinned) await runUndoPlan(threadRef, planThreadUndo("unpin", activeThread));
+      else if (woken) await runUndoPlan(threadRef, planThreadUndo("snooze", activeThread));
     };
     let parentSaved = false;
     const savePlacement = async (): Promise<boolean> => {
@@ -3290,15 +3309,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return settled;
         }
         case "move-active":
-          if (plan.unpin && !(await run(unpinThread(threadRef), gt`Failed to unpin thread`)))
-            return false;
+          if (plan.unpin) {
+            if (!(await run(unpinThread(threadRef), gt`Failed to unpin thread`))) return false;
+            unpinned = true;
+          }
           if (
             plan.unsettle &&
             !(await run(unsettleThread(threadRef), gt`Failed to un-settle thread`))
           )
             return false;
-          if (plan.unsnooze && !(await run(unsnoozeThread(threadRef), gt`Failed to wake thread`)))
-            return false;
+          if (plan.unsnooze) {
+            if (!(await run(unsnoozeThread(threadRef), gt`Failed to wake thread`))) return false;
+            woken = true;
+          }
           break;
         case "pin":
           if (
@@ -3308,7 +3331,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ))
           )
             return false;
-          if (planned.source === "active") pinnedRefs.push(threadRef);
+          woken = planned.source === "snoozed";
+          if (activeThread.pinnedAt == null && planned.source !== "settled")
+            pinnedRefs.push(threadRef);
           break;
         case "reorder-pinned":
         case "none":
@@ -3355,7 +3380,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     void (async () => {
       const saved = await savePlacement();
       if (!saved && parentSaved) await restorePlacement();
-      if (displayParent !== undefined) release();
+      if (displayParent === undefined) return;
+      // Nothing shows a group early, so the drop holds until the list does, as a plain group drop.
+      if (saved && group)
+        setOptimisticDrop((current) => (current === drop ? { ...drop, saving: false } : current));
+      else release();
     })();
   };
   const performSnooze = async (
