@@ -232,6 +232,7 @@ import {
   planSidebarOrderRestore,
   planSidebarThreadDrop,
   isNestedUnder,
+  sidebarIndentSteps,
   sidebarNestingLevel,
   resolveAdjacentThreadId,
   resolveSidebarSweepKeys,
@@ -253,6 +254,7 @@ import {
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
+  type SidebarDragBoundaryState,
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
@@ -543,10 +545,15 @@ function createDragNesting(input: {
   readonly parents: SidebarNesting["parents"];
   readonly threads: readonly EnvironmentThreadShell[];
   readonly supportsDisplayParent: (environmentId: EnvironmentId) => boolean;
+  readonly draggedKey: string;
+  readonly steps: number;
 }): SidebarNesting {
   const threadsByKey = new Map(input.threads.map((thread) => [threadShellKey(thread), thread]));
+  const dragged = threadsByKey.get(input.draggedKey);
   return {
     parents: input.parents,
+    steps:
+      dragged !== undefined && input.supportsDisplayParent(dragged.environmentId) ? input.steps : 0,
     displayParentOf: (key) => {
       const thread = threadsByKey.get(key);
       return thread === undefined ? null : displayParentKey(thread);
@@ -563,6 +570,29 @@ function createDragNesting(input: {
   };
 }
 
+type SidebarDragState = {
+  readonly activeKey: string;
+  readonly activeSection: SidebarSection;
+  readonly occurredAt: string;
+  /** The row that picked the slot shown now. A later one that shows the same is not stored. */
+  readonly overId: string | null;
+  /** How far sideways the pointer is from its start, in whole indentation steps. */
+  readonly steps: number;
+  readonly startX: number;
+  readonly stepWidth: number;
+  /** No step past this one can change a level. */
+  readonly maxSteps: number;
+  readonly boundary: SidebarDragBoundaryState;
+  readonly contextDrag: boolean;
+  /** How far drop hints and a row turning into a card can reach past the list end. */
+  readonly reach: number;
+};
+
+function dragStepsAt(drag: SidebarDragState, x: number) {
+  const steps = sidebarIndentSteps(x - drag.startX, drag.stepWidth);
+  return Math.max(-drag.maxSteps, Math.min(steps, drag.maxSteps));
+}
+
 const NO_DRAGGED_ORDER: readonly string[] = [];
 const NO_DRAGGED_SETTLED: {
   readonly order: readonly string[];
@@ -571,21 +601,22 @@ const NO_DRAGGED_SETTLED: {
 } = { order: NO_DRAGGED_ORDER, visibleCount: 0 };
 
 function resolveDraggedSettledOrder(input: {
-  readonly drag: { readonly activeKey: string; readonly occurredAt: string };
+  readonly activeKey: string;
+  readonly occurredAt: string;
   readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly settledThreads: readonly EnvironmentThreadShell[];
   readonly collapsedParentKeys: readonly string[];
   readonly revealThreadKey: string | null;
   readonly settledGroupLimit: number;
 }): typeof NO_DRAGGED_SETTLED {
-  const { drag, threadByKey, settledThreads } = input;
-  const thread = threadByKey.get(drag.activeKey);
+  const { activeKey, threadByKey, settledThreads } = input;
+  const thread = threadByKey.get(activeKey);
   if (thread === undefined) return NO_DRAGGED_SETTLED;
   // Visible rows only: forks a collapsed parent hides have no row to preview.
   const rows = nestThreadListSection(
     sortSettledThreads([
-      ...settledThreads.filter((candidate) => threadShellKey(candidate) !== drag.activeKey),
-      applySidebarThreadDrop(thread, "settled", drag.occurredAt),
+      ...settledThreads.filter((candidate) => threadShellKey(candidate) !== activeKey),
+      applySidebarThreadDrop(thread, "settled", input.occurredAt),
     ]),
     { collapsedParentKeys: input.collapsedParentKeys, revealThreadKey: input.revealThreadKey },
   );
@@ -1182,6 +1213,8 @@ const SIDEBAR_DRAG_DISTANCE = 6;
 const SIDEBAR_AUTO_SCROLL: AutoScrollOptions = { threshold: { x: 0, y: 0.05 }, acceleration: 3 };
 
 const SIDEBAR_DRAG_LABEL_HEIGHT = 24;
+// The margin that one nesting level adds to a row.
+const SIDEBAR_INDENT_STEP = 16;
 
 const scrollRecentSearchIntoView = (node: HTMLElement | null) => {
   node?.scrollIntoView({ block: "nearest" });
@@ -1363,23 +1396,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dragCarriedRef = useRef<{ height: number; contentHeight: number } | null>(null);
   const listMotionRef = useRef<ReturnType<typeof createSidebarListMotion> | null>(null);
   const shiftGuardRef = useRef<ReturnType<typeof createSidebarShiftGuard> | null>(null);
-  const [dragState, setDragState] = useState<{
-    readonly activeKey: string;
-    readonly activeSection: SidebarSection;
-    readonly occurredAt: string;
-    readonly activationY: number | null;
-    readonly targetSection: SidebarSection | null;
-    /** The group the dragged thread would join or stay in. */
-    readonly targetGroup: string | null;
-    /** The level the drop gives the dragged thread, and the threads it takes along below it. */
-    readonly targetLevel: number;
-    readonly carries: ReadonlySet<string> | undefined;
-    readonly contextDrag: boolean;
-    /** How far drop hints and a row turning into a card can reach past the list end. */
-    readonly reach: number;
-  } | null>(null);
+  const [dragState, setDragState] = useState<SidebarDragState | null>(null);
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
   const contextDragKeyRef = useRef<string | null>(null);
+  const dragOverIdRef = useRef<string | null>(null);
   const folderMoveRowRef = useRef<HTMLElement | null>(null);
   const dragScrollRef = useRef<{
     readonly viewport: Element;
@@ -2287,7 +2307,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Folder rows reorder within their folder, or drag onto another project's folder or out to the
   // composer.
   const isContextDrag = dragState?.contextDrag === true || dragState?.activeSection === "working";
-  const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
@@ -2380,12 +2399,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Search results cannot reorder, so their context preview starts inside the list.
     const contextDrag = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
     const scroll = dragScrollRef.current;
+    const overId = dragOverIdRef.current;
     const updateDragState = () =>
-      setDragState((current) =>
-        current === null || current.contextDrag === contextDrag
+      setDragState((current) => {
+        if (current === null) return null;
+        // Outside the list the drag moves no rows, so the steps hold until the pointer is back.
+        const steps = contextDrag ? current.steps : dragStepsAt(current, point.x);
+        return current.contextDrag === contextDrag && current.steps === steps
           ? current
-          : { ...current, contextDrag },
-      );
+          : { ...current, contextDrag, steps, overId };
+      });
     // The list regains the labels' room before the scroll back, or a short list clamps it.
     if (!contextDrag && scroll?.outside) flushSync(updateDragState);
     else updateDragState();
@@ -2428,7 +2451,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
       return true;
     }
-    if (!pointerOutsideThreadList(point)) return false;
+    if (!pointerOutsideThreadList(point)) {
+      // A fast release has no move of its own, and the drop reads the last render.
+      const overId = dragOverIdRef.current;
+      flushSync(() =>
+        setDragState((current) => {
+          if (current === null) return null;
+          const steps = dragStepsAt(current, point.x);
+          return current.steps === steps ? current : { ...current, steps, overId };
+        }),
+      );
+      return false;
+    }
     restoreDragScroll();
     dropThreadContext(point, contextDragThreads());
     return true;
@@ -2584,6 +2618,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const handleThreadDragStart = (event: DragStartEvent) => {
     const activeKey = String(event.active.id);
     contextDragKeyRef.current = activeKey;
+    dragOverIdRef.current = activeKey;
     // A group moves within its section only, so its drag shows no section labels.
     const draggedGroup = groupOutlines.has(activeKey);
     const activeSection =
@@ -2613,13 +2648,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? '[data-testid="sidebar-pinned-divider"]'
         : '[data-testid="sidebar-pinned-header"]',
     );
-    if (list && header) {
-      const listRect = list.getBoundingClientRect();
-      const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
+    const listRect = list?.getBoundingClientRect();
+    const listScale =
+      list && listRect && list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
+    if (listRect && header) {
       dragLabelOffsetRef.current =
         header.getBoundingClientRect().top -
         listRect.top +
-        (draggedGroup ? 0 : labelHeight * scale);
+        (draggedGroup ? 0 : labelHeight * listScale);
     } else {
       dragLabelOffsetRef.current = 0;
     }
@@ -2667,10 +2703,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDragState({
       activeKey,
       activeSection,
-      targetSection: activeSection,
-      targetGroup: outlines.get(activeKey)?.group.id ?? null,
-      targetLevel: sidebarNestingLevel(parentByKey, activeKey),
-      carries: undefined,
+      overId: activeKey,
+      steps: 0,
+      startX: event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientX : 0,
+      stepWidth: (labelHeight * SIDEBAR_INDENT_STEP * listScale) / SIDEBAR_DRAG_LABEL_HEIGHT,
+      maxSteps:
+        1 +
+        [...parentByKey.keys()].reduce(
+          (deepest, key) => Math.max(deepest, sidebarNestingLevel(parentByKey, key)),
+          0,
+        ),
       contextDrag: false,
       // Two labels, the hints, and a slim row turning into a card, less the space above the shelves
       // and the room the list gains for the labels.
@@ -2686,8 +2728,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )
           : 0),
       occurredAt: new Date().toISOString(),
-      activationY:
-        event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
+      boundary: {
+        y: event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
+      },
     });
   };
   const draggedKey = dragState?.activeKey;
@@ -2868,10 +2911,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const supportsDisplayParent = (environmentId: EnvironmentId) =>
     projectFolders === null &&
     serverConfigs.get(environmentId)?.environment.capabilities.threadDisplayParent === true;
+  const dragSteps = dragState?.steps ?? 0;
   const nesting =
     draggedKey === undefined
       ? IDLE_NESTING
-      : createDragNesting({ parents: parentByKey, threads, supportsDisplayParent });
+      : createDragNesting({
+          parents: parentByKey,
+          threads,
+          supportsDisplayParent,
+          draggedKey,
+          steps: dragSteps,
+        });
   const resolveDropTarget = (activeKey: string, overId: string) => {
     if (projectFolders === null) {
       return resolveSidebarDropTarget(sidebarListItems, activeKey, overId, nesting);
@@ -2894,32 +2944,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           parents: parentByKey,
         });
   };
-  const handleThreadDragOver = (event: DragOverEvent) => {
-    const target = event.over
-      ? resolveDropTarget(String(event.active.id), String(event.over.id))
-      : null;
-    const targetSection = target?.section ?? null;
-    const targetGroup = target?.group ?? null;
-    const targetLevel = target?.level ?? 0;
-    const carries = target?.carries;
-    setDragState((current) =>
-      current === null ||
-      current.activeKey !== String(event.active.id) ||
-      (current.targetSection === targetSection &&
-        current.targetGroup === targetGroup &&
-        current.targetLevel === targetLevel &&
-        current.carries?.size === carries?.size)
-        ? current
-        : { ...current, targetSection, targetGroup, targetLevel, carries },
-    );
-  };
-
   // Keep non-drag orders constant to preserve sorting strategy and row identity during streaming.
+  const dragOccurredAt = dragState?.occurredAt;
   const draggedSettled =
-    dragState === null
+    draggedKey === undefined || dragOccurredAt === undefined
       ? NO_DRAGGED_SETTLED
       : resolveDraggedSettledOrder({
-          drag: dragState,
+          activeKey: draggedKey,
+          occurredAt: dragOccurredAt,
           threadByKey,
           settledThreads,
           collapsedParentKeys: collapsedForkParentKeys,
@@ -2941,7 +2973,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadByKey,
     operableEnvironments,
   });
-  const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
     const target = resolveDropTarget(activeKey, overId);
@@ -3038,13 +3069,43 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : undefined;
     return { target, thread, source, group, displayParent, plan };
   };
+  const previewDrop = (activeKey: string, overId: string | null) => {
+    const target = overId === null ? null : resolveDropTarget(activeKey, overId);
+    // A drop that cannot be saved shows the level the thread keeps.
+    const saves = target !== null && overId !== null && planDrop(activeKey, overId) !== null;
+    return {
+      section: target?.section ?? null,
+      group: target?.group ?? null,
+      level: saves ? target.level : sidebarNestingLevel(parentByKey, activeKey),
+      carries: target?.carries,
+    };
+  };
+  const dragOverId = dragState?.overId ?? null;
+  const dropPreview = draggedKey === undefined ? null : previewDrop(draggedKey, dragOverId);
+  const handleThreadDragOver = (event: DragOverEvent) => {
+    const overId = event.over ? String(event.over.id) : null;
+    dragOverIdRef.current = overId;
+    if (draggedKey === undefined || dropPreview === null) return;
+    // dnd-kit moves the rows. The sidebar renders again only for what this slot changes besides.
+    const next = previewDrop(draggedKey, overId);
+    if (
+      next.section === dropPreview.section &&
+      next.group === dropPreview.group &&
+      next.level === dropPreview.level &&
+      next.carries?.size === dropPreview.carries?.size
+    )
+      return;
+    setDragState((current) => (current === null ? null : { ...current, overId }));
+  };
+  const dragTargetSection = isContextDrag ? null : (dropPreview?.section ?? null);
+  const dragBoundary = dragState?.boundary;
   const dndCollisionDetection =
     draggedKey === undefined
       ? createSidebarCollisionDetection(() => true)
       : createSidebarCollisionDetection((id) => planDrop(draggedKey, id) !== null, {
           // Folders have no Pinned/Active boundary for the pointer to cross.
           ...(projectFolders === null ? { items: sidebarListItems } : {}),
-          activationY: dragActivationY ?? null,
+          ...(dragBoundary ? { boundary: dragBoundary } : {}),
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
@@ -4423,17 +4484,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         ? undefined
                         : groupOutlines.get(dragState.activeKey);
                     const previewDepth = (key: string, depth: number | undefined) => {
-                      if (dragState === null || isContextDrag) return depth;
-                      const { activeKey, targetLevel, carries } = dragState;
+                      if (dragState === null || dropPreview === null || isContextDrag) return depth;
+                      const { activeKey } = dragState;
+                      const { level: dragLevel, carries } = dropPreview;
                       const level = sidebarNestingLevel(parentByKey, key);
                       const moved =
                         key === activeKey
-                          ? targetLevel
+                          ? dragLevel
                           : !carries?.has(key)
                             ? null
                             : isNestedUnder(parentByKey, key, activeKey)
-                              ? targetLevel + level - sidebarNestingLevel(parentByKey, activeKey)
-                              : targetLevel + level + 1;
+                              ? dragLevel + level - sidebarNestingLevel(parentByKey, activeKey)
+                              : dragLevel + level + 1;
                       return moved === null ? depth : Math.min(moved, THREAD_LIST_MAX_FORK_DEPTH);
                     };
                     const renderThreadRow = (
@@ -4488,8 +4550,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           followsGroupDrag={outline !== undefined && outline === draggedOutline}
                           dragInGroup={
                             dragState?.activeKey === threadKey && !isContextDrag && !folderRow
-                              ? dragState.targetSection !== "settled" &&
-                                dragState.targetGroup !== null
+                              ? dropPreview !== null &&
+                                dropPreview.section !== "settled" &&
+                                dropPreview.group !== null
                               : null
                           }
                           activeGroup={outline?.active}

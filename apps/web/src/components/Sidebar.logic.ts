@@ -270,6 +270,8 @@ export interface SidebarNesting {
   readonly displayParentOf: (key: string) => string | null;
   /** Whether `key` can be saved under `parent`: never on an older server or another machine, nor in a cycle. */
   readonly canNest: (key: string, parent: string) => boolean;
+  /** How many levels the drag moves the thread in, or out when negative. See `sidebarIndentSteps`. */
+  readonly steps?: number;
 }
 
 const FLAT: SidebarNesting = {
@@ -299,10 +301,21 @@ interface SidebarSlotLevels {
   readonly min: number;
 }
 
-/** Keeps the current display parent where the slot allows it, else takes the shallowest level. */
-function pickSlotLevel({ parents, min }: SidebarSlotLevels, current: string | null): number {
-  const kept = parents.indexOf(current);
-  return kept >= min ? kept : min;
+/** The whole indentation steps in a sideways drag. Each is one level, also where the list draws no deeper. */
+export const sidebarIndentSteps = (distance: number, stepWidth: number) =>
+  Math.trunc(distance / stepWidth);
+
+/**
+ * Starts at the current display parent where the slot allows it, else at the shallowest level, and
+ * moves by `steps` within the slot's range.
+ */
+function pickSlotLevel(
+  { parents, min }: SidebarSlotLevels,
+  current: string | null,
+  steps: number,
+): number {
+  const start = Math.max(min, parents.indexOf(current));
+  return Math.max(min, Math.min(start + steps, parents.length - 1));
 }
 
 type SidebarDropTarget = {
@@ -467,7 +480,8 @@ function resolveDropTargetOf(
   let level = levelOf(active);
   let group = groupAt(at);
   let savesParent = false;
-  if (active.kind === "thread" && overIndex !== activeIndex) {
+  const steps = section === "settled" ? 0 : (nesting.steps ?? 0);
+  if (active.kind === "thread" && (overIndex !== activeIndex || steps !== 0)) {
     let levels = levelsAt(at);
     // With no level to offer in this nested list, the slot is the one after it.
     while (section !== "settled" && levels.min >= levels.parents.length) levels = levelsAt(++at);
@@ -483,7 +497,10 @@ function resolveDropTargetOf(
         (item.group ?? null) === landsIn,
     );
     const listedUnder = home === -1 ? null : ownParent;
-    if (section !== active.section && (section === "settled" || levels.min === 0)) {
+    if (
+      section !== active.section &&
+      (section === "settled" || (levels.min === 0 && steps === 0))
+    ) {
       // Another section keeps the saved choice. With its display parent there, the thread lists
       // under it, at the end of that list nearest to the slot.
       parent = listedUnder;
@@ -496,9 +513,11 @@ function resolveDropTargetOf(
         group = landsIn;
       }
     } else {
-      level = pickSlotLevel(levels, listedUnder);
+      level = pickSlotLevel(levels, listedUnder, steps);
       parent = levels.parents[level]!;
-      savesParent = parent !== listedUnder;
+      // Moved left in another section, the thread also drops a choice that section does not list.
+      const leaves = section !== active.section && steps < 0;
+      savesParent = parent !== (leaves ? ownParent : listedUnder);
     }
   }
   const carries = carry ? nested : new Set<string>();

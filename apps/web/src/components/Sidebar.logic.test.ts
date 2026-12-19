@@ -35,6 +35,7 @@ import {
   type SidebarNesting,
   type SidebarSection,
   resolveSidebarDropVerb,
+  sidebarIndentSteps,
   groupSidebarThreadsByProject,
   threadGroupDestinations,
   withoutRemovedCheckout,
@@ -762,6 +763,8 @@ describe("Working shelf (beta)", () => {
           readonly saved?: Readonly<Record<string, string | null>>;
           readonly keys?: Readonly<Record<string, string | null>>;
           readonly supported?: boolean;
+          /** How far right of its start the pointer is. One level is 16 pixels wide. */
+          readonly right?: number;
         } = {},
       ) => {
         const byKey = new Map(rows.map((entry) => [entry.key, entry]));
@@ -772,6 +775,7 @@ describe("Working shelf (beta)", () => {
         const nesting: SidebarNesting = {
           parents: new Map(rows.flatMap((e) => (e.under === null ? [] : [[e.key, e.under]]))),
           displayParentOf: (key) => under[key] ?? null,
+          steps: sidebarIndentSteps(options.right ?? 0, 16),
           canNest: (key, parent) => {
             if (options.supported === false) return false;
             for (let at: string | null = parent; at !== null; at = under[at] ?? null) {
@@ -854,7 +858,9 @@ describe("Working shelf (beta)", () => {
         );
         if (target.section !== "settled") {
           expect(saved.map(({ thread }) => thread.id)).toEqual(target.rows);
-          expect(saved.find(({ thread }) => thread.id === drag)?.depth).toBe(target.level);
+          expect(saved.find(({ thread }) => thread.id === drag)?.depth).toBe(
+            Math.min(target.level, 3),
+          );
         }
         return {
           list: saved.map(({ thread, depth }) => ">".repeat(depth) + thread.id).join(" "),
@@ -904,6 +910,58 @@ describe("Working shelf (beta)", () => {
         },
       ])("a fork dropped $name", ({ list, over, to, saves }) => {
         expect(drop(listOf(list), "F", over)).toEqual({ list: to, wrote: ["F"], saves });
+      });
+
+      it.each([
+        // One step nests a thread that is not a fork, in its own place or in another.
+        { list: "A B C", drag: "B", over: "B", right: 16, to: "A >B C", saves: "A" },
+        { list: "A B C", drag: "A", over: "B", right: 16, to: "B >A C", saves: "B" },
+        { list: "A P >E B", drag: "P", over: "P", right: 16, to: "A >P >>E B", saves: "A" },
+        { list: "P >F A", drag: "F", over: "F", right: -16, to: "P F A", saves: null },
+        // Less than a step changes nothing.
+        { list: "A B C", drag: "B", over: "B", right: 15, to: "A B C" },
+        { list: "P >F A", drag: "F", over: "F", right: -15, to: "P >F A" },
+        // The end of a nested list is inside it or after it.
+        { list: "P >E A B", drag: "B", over: "A", right: 16, to: "P >E >B A", saves: "P" },
+        { list: "P >E A B", drag: "B", over: "A", right: 0, to: "P >E B A" },
+        // No deeper than one level below the thread above, no shallower than the thread below.
+        { list: "P >E A", drag: "A", over: "A", right: 160, to: "P >E >>A", saves: "E" },
+        { list: "A B", drag: "A", over: "A", right: 16, to: "A B" },
+        { list: "P >F >G", drag: "F", over: "F", right: -16, to: "P >F >G" },
+        // Deeper levels still count past the three that the list indents.
+        {
+          list: "A >B >>C >>>D E",
+          drag: "E",
+          over: "E",
+          right: 48,
+          to: "A >B >>C >>>D >>>E",
+          saves: "C",
+        },
+        {
+          list: "A >B >>C >>>D E",
+          drag: "E",
+          over: "E",
+          right: 64,
+          to: "A >B >>C >>>D >>>E",
+          saves: "D",
+        },
+        // A thread that hides its list takes the dropped thread at the end of it.
+        { list: "Y >(X) >>(Z) A", drag: "A", over: "A", right: 32, to: "Y >X >>Z >A", saves: "Y" },
+        { list: "A@ B", drag: "B", over: "B", right: 16, to: "A B" },
+      ])(
+        "$drag dropped on $over in $list, $right pixels to the right, lists $to",
+        ({ list, drag, over, right, to, saves }) => {
+          const result = drop(listOf(list), drag, over, { right });
+          expect({ list: result?.list, saves: result?.saves }).toEqual({ list: to, saves });
+        },
+      );
+
+      it("replaces the saved choice in another section when the drag moves sideways", () => {
+        const rows = listOf("P >F", "A B", "S T");
+        expect(drop(rows, "F", "B", { right: -16 })).toMatchObject({ list: "A F B", saves: null });
+        expect(drop(rows, "F", "B", { right: 16 })).toMatchObject({ list: "A >F B", saves: "A" });
+        // Settled has no order of its own to place a thread in.
+        expect(drop(rows, "T", "T", { right: 16 })).toMatchObject({ saves: undefined, wrote: [] });
       });
 
       it("keeps a thread that is not a fork at the top level outside nested lists", () => {

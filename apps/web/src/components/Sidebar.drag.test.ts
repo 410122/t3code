@@ -201,11 +201,10 @@ describe("sidebar collision detection", () => {
           }),
         }),
       } as unknown as HTMLElement;
-      const detector = createSidebarCollisionDetection(() => true, {
-        items,
-        activationY: sourceSection === "pinned" ? 200 : 600,
-      });
+      const boundary = { y: sourceSection === "pinned" ? 200 : 600 };
       const at = (center: number) => {
+        // Each step in or out makes a new detector, which must keep the side the drag is on.
+        const detector = createSidebarCollisionDetection(() => true, { items, boundary });
         const collisionRect = {
           ...sourceRect,
           top: center - sourceRect.height / 2,
@@ -350,8 +349,14 @@ describe("sidebar drag projection", () => {
       ...nestingOf({ g: "p" }),
       displayParentOf: (key: string) => (key === "f" || key === "g" ? "p" : null),
     };
-    const result = preview({ items, settledOrder: [], settledExpanded: true, nesting }, "f", "b");
-    expect(["p", "g", "a", "b"].map((key) => result.get(key)?.y)).toEqual([0, 0, 83, 83]);
+    const offsets = (steps: number) => {
+      const input = { items, settledOrder: [], settledExpanded: true };
+      const result = preview({ ...input, nesting: { ...nesting, steps } }, "f", "b");
+      return ["p", "g", "a", "b"].map((key) => result.get(key)?.y);
+    };
+    expect(offsets(0)).toEqual([0, 0, 83, 83]);
+    // Moved left, the thread leaves its display parent and lands where the pointer is.
+    expect(offsets(-1)).toEqual([0, 0, 0, 83]);
   });
 
   it("keeps the pinned header above the gap when a lower pin moves to the top", () => {

@@ -13,9 +13,11 @@ import {
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 const hidden = { ...stationary, scaleY: 0 };
 // A row re-renders when its transform is a new object. Most rows keep their offset when the drop
-// slot changes, so each offset has one object.
+// slot changes, so each offset has one object. A new indentation resizes the dragged row, dnd-kit then
+// measures the list again, and float noise in those rects would move every row by a hair.
 const offsets = new Map<number, typeof stationary>([[0, stationary]]);
-function offsetBy(y: number) {
+function offsetBy(distance: number) {
+  const y = Math.round(distance * 100) / 100;
   let offset = offsets.get(y);
   if (!offset) {
     if (offsets.size > 2000) offsets.clear();
@@ -103,22 +105,30 @@ export function restrictCarriedRowsToScrollContent(
   return transform.y > maximumY ? { ...transform, y: maximumY } : transform;
 }
 
+/**
+ * Which side of the Pinned and Active boundary the drag is on, from how the pointer crossed it. It
+ * lasts for the drag: the detector updates it, and a new detector takes over where the last one was.
+ */
+export interface SidebarDragBoundaryState {
+  /** Where the pointer was last. */
+  y: number | null;
+  top?: number;
+  section?: "pinned" | "active";
+}
+
 export function createSidebarCollisionDetection(
   isValidTarget: (id: string) => boolean,
   options: {
     items?: readonly SidebarListItem[];
-    activationY?: number | null;
+    boundary?: SidebarDragBoundaryState;
   } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
-  const { items, activationY } = options;
+  const { items, boundary: crossing = { y: null } } = options;
   const dividerId = sidebarMarkerId("pinned-divider");
   const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
   const shelf = items?.findIndex(isShelfHeader) ?? -1;
   const shelfId = items && shelf >= 0 ? sidebarListItemId(items[shelf]!) : null;
-  let previousY = activationY;
-  let previousTop: number | undefined;
-  let section: "pinned" | "active" | undefined;
   return (args) => {
     const { active, pointerCoordinates: pointer, droppableRects: rects, collisionRect } = args;
     const source = items?.find(
@@ -137,14 +147,15 @@ export function createSidebarCollisionDetection(
     if (items && source?.kind === "group")
       return [{ id: groupDragOver(items, source, args, valid) }];
     if (items && pointer && boundary && source && divider >= 0) {
-      section ??= source.section === "pinned" ? "pinned" : "active";
+      let section = crossing.section ?? (source.section === "pinned" ? "pinned" : "active");
       // Scroll moves the pointer through the list too. Opening a gap moves only the label.
       const top = rects.get(sidebarMarkerId("pinned-header"))?.top ?? 0;
-      const delta = pointer.y - (previousY ?? pointer.y) - (top - (previousTop ?? top));
-      previousY = pointer.y;
-      previousTop = top;
+      const delta = pointer.y - (crossing.y ?? pointer.y) - (top - (crossing.top ?? top));
+      crossing.y = pointer.y;
+      crossing.top = top;
       if (delta < 0 && pointer.y <= boundary.bottom) section = "pinned";
       else if (delta > 0 && pointer.y >= boundary.top) section = "active";
+      crossing.section = section;
 
       const shelfTop =
         shelfId === null

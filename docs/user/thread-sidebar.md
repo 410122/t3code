@@ -42,10 +42,28 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
 - **Pin and reorder**: Pin a thread from its menu or drag threads between **Pinned**, **Active**, and **Settled** (or drag out of **Snoozed** to wake). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).
-- **Forks** (web/desktop): A fork is indented under the thread you forked while both are in the same section. To list it on its own, drag it above that thread or between other top-level threads. The threads indented under it move with it. Dragging it among its siblings only changes their order, and dropping any thread in the middle of an indented list adds it to that list. In the project-folder sidebar, use the menu instead: open the fork's thread menu and choose **Move to top level**. In **Pinned** and **Active** it then goes directly below the threads it was listed with. To undo that later, choose **Move back under fork origin**. When the sidebar menu has more organize actions, both are under **Organize**. This changes only where the thread is listed, on all your devices. The fork keeps its conversation, and its details still show the thread it came from. Dragging a fork out and both menu items require an up-to-date server.
-- **Nested threads** (mobile): Threads are indented as you arranged them on any device. To change that, long press a thread and open **More**. **Move to top level** and **Move back under fork origin** show there, or under **Organize**, when they apply.
+- **Nest**: Indent a thread under another one to keep related work together. See [Nested threads](#nested-threads).
 - **Undo** (web/desktop): Unpinning, settling, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
 - **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project).
+
+### Nested threads
+
+A thread can be listed indented under another one. A fork starts out under the thread you forked, and you can move any thread, fork or not. This changes only where threads are listed, on all your devices. It never changes a thread's conversation, context, or fork origin, so a fork's details still show the thread it came from.
+
+On web and desktop, drag a thread in **Pinned** or **Active**. The row shows its new indentation before you release:
+
+- **Drag right** by one indentation step to nest the thread under the one above it. Each further step goes one level deeper, as far as the thread above allows. A collapsed thread expands when you nest something under it.
+- **Drag left** by one step to take it out one level. At the end of a nested list, this puts the thread after the list instead of inside it.
+- **Drag straight up or down** to change the order. A nested thread stays nested among its siblings and leaves the list when you drop it between top-level threads. A thread dropped in the middle of a nested list joins that list.
+
+The threads nested under a dragged thread move with it. Indentation stops growing after three levels, but threads can nest deeper. You can nest threads from different projects, but not from different machines.
+
+You can also use a thread's menu. The items are under **Organize** when the menu has more organize actions, and under **More** when you long press a thread on mobile:
+
+- **Move to top level** takes an indented thread out of its list. In **Pinned** and **Active** it goes directly below the threads it was listed with.
+- **Move back under fork origin** returns a fork to the thread it came from.
+
+A thread is indented only while both threads are in the same section. If you pin, snooze, or settle one of them, the indentation returns when they are together again. In the project-folder sidebar, use the menu: dragging there does not change indentation. Nesting requires an up-to-date server.
 
 ### Working section (beta)
 
