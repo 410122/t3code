@@ -9,7 +9,7 @@ import type {
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
 import { msg } from "gt-react";
 
-import { m } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 export type ExplainSideChat = { readonly title: string; readonly text: string };
 
@@ -17,7 +17,10 @@ export type SkippedExplainPreset = { readonly presetName: string; readonly skill
 
 type ExplainSkill = Pick<ServerProviderSkill, "name" | "enabled" | "userInvocable">;
 
-export function skippedExplainPresetMessage({ presetName, skill }: SkippedExplainPreset): string {
+export function skippedExplainPresetMessage(
+  { presetName, skill }: SkippedExplainPreset,
+  m: MessageResolver,
+): string {
   if (skill === "") {
     return presetName === ""
       ? m(msg("Skipped a skill preset with no skill. Choose one in Settings → Threads."))

@@ -9,7 +9,10 @@ import {
 /** Visual indentation stops here; deeper forks still list under their own parent. */
 const THREAD_LIST_MAX_FORK_DEPTH = 3;
 
-export type NestableThread = Pick<EnvironmentThreadShell, "environmentId" | "id" | "lineage">;
+export type NestableThread = Pick<
+  EnvironmentThreadShell,
+  "environmentId" | "id" | "lineage" | "group"
+>;
 
 /**
  * `time`: a group sits at its highest-ranked member's position.
@@ -66,8 +69,8 @@ export function toggleCollapsedKey(
 
 /**
  * Orders one section's threads, already sorted by the section's rule, into rows with each fork
- * under its parent. A fork nests only when its parent (same environment) is in `threads`; any
- * other thread is a root. Groups are placed per `ordering`; siblings keep their input order.
+ * under its parent. A fork nests only when its parent (same environment, same thread group) is in
+ * `threads`, so a thread group's rows stay together; any other thread is a root. Groups are placed per `ordering`; siblings keep their input order.
  */
 export function nestThreadListSection<T extends NestableThread>(
   threads: readonly T[],
@@ -81,7 +84,8 @@ export function nestThreadListSection<T extends NestableThread>(
   const parentOf = threads.map((thread, index) => {
     const key = forkParentKey(thread);
     const parent = key === null ? undefined : indexByKey.get(key);
-    return parent === undefined || parent === index ? -1 : parent;
+    if (parent === undefined || parent === index) return -1;
+    return threads[parent]!.group?.id === thread.group?.id ? parent : -1;
   });
 
   // Resolve each thread's root; a lineage cycle is cut where the walk first revisits a thread.
