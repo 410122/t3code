@@ -23852,18 +23852,6 @@
   "62b6f1ea6c79004f": "Explicar en chat lateral",
   "98afa28c2ea8727f": "No se pudo bifurcar este hilo.",
   "b5f4d375b3069e2e": "Hilo: bifurcar",
-  "09a9781f13a37267": "Contraer bifurcaciones",
-  "b751f8b75eb1403e": "Expandir bifurcaciones",
-  "ceef6e97132dfabd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " bifurcación oculta"],
-        "other": [["count"], " bifurcaciones ocultas"]
-      }
-    ]
-  ],
   "5c2b2995282e1dd0": "Plantillas de explicación",
   "7e7b781736290459": "explicar chat lateral selección cita prompt plantillas explain side chat",
   "d00655e4ba4bb8de": "Selecciona texto en una respuesta del asistente y elige Explicar en chat lateral para abrir un chat lateral por cada plantilla activada. Cada chat lateral parte de la conversación de este hilo.",
@@ -23902,5 +23890,17 @@
   "600f3309ff332718": "Este proveedor no está disponible en este entorno. Los chats laterales usan el modelo del hilo principal.",
   "607b901b165f0edd": "Seguir el hilo principal",
   "8415c1dc0b258a4c": "Modelo fijo",
-  "50545a6b155c42e8": "Todavía se está iniciando un chat lateral. Inténtalo de nuevo en un momento."
+  "50545a6b155c42e8": "Todavía se está iniciando un chat lateral. Inténtalo de nuevo en un momento.",
+  "8a72324e108e2b6b": "Contraer hilos anidados",
+  "b5080319d6cb47c1": "Expandir hilos anidados",
+  "94b50ca3966a6e02": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo anidado oculto"],
+        "other": [["count"], " hilos anidados ocultos"]
+      }
+    ]
+  ]
 }

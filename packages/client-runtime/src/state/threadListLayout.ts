@@ -610,7 +610,7 @@ export function buildProjectFolderSections(input: {
     // Forks a collapsed parent hides count toward the folder's dot.
     const hiddenThreads = [
       ...(listsAll ? [] : hidden),
-      ...shownRows.flatMap((row) => row.hiddenForks),
+      ...shownRows.flatMap((row) => row.hiddenNested),
     ];
     folders.push({
       key: group.key,
@@ -630,10 +630,10 @@ export function buildProjectFolderSections(input: {
 const flatThreadListRow = <T>(thread: T): ThreadListRow<T> => ({
   thread,
   depth: 0,
-  hasForks: false,
+  hasNested: false,
   expanded: true,
   revealing: false,
-  hiddenForks: [],
+  hiddenNested: [],
 });
 
 export interface ThreadListGroupHeading {
@@ -783,11 +783,11 @@ export const sameThreadListNesting = (
   (left !== undefined &&
     right !== undefined &&
     left.depth === right.depth &&
-    left.hasForks === right.hasForks &&
+    left.hasNested === right.hasNested &&
     left.expanded === right.expanded &&
     left.revealing === right.revealing &&
-    left.hiddenForks.length === right.hiddenForks.length &&
-    left.hiddenForks.every((fork, index) => fork === right.hiddenForks[index]));
+    left.hiddenNested.length === right.hiddenNested.length &&
+    left.hiddenNested.every((fork, index) => fork === right.hiddenNested[index]));
 
 export interface ThreadListLayout {
   readonly items: ThreadListItem[];
@@ -1277,7 +1277,7 @@ export function buildThreadListItems(input: {
   };
   const record = (rows: ReadonlyArray<ThreadListRow<EnvironmentThreadShell>>) =>
     rows.map(({ thread, ...nesting }) => {
-      if (nesting.depth > 0 || nesting.hasForks) nestingByThread.set(thread, nesting);
+      if (nesting.depth > 0 || nesting.hasNested) nestingByThread.set(thread, nesting);
       return thread;
     });
   const nest = (
@@ -1452,7 +1452,7 @@ export function buildThreadListItems(input: {
             startIndex: items.length,
             toggledGroupKeys: input.toggledGroupKeys,
             selectedThreadKey,
-            hiddenForksOf: (thread) => nestingByThread.get(thread)?.hiddenForks ?? [],
+            hiddenForksOf: (thread) => nestingByThread.get(thread)?.hiddenNested ?? [],
           });
     groupHeadings.push(...grouped.headings);
     for (const thread of grouped.threads) {

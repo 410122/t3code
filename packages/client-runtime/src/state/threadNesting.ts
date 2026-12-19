@@ -8,8 +8,8 @@ import {
   type ThreadListRowStatusInput,
 } from "./threadStatus.ts";
 
-/** Visual indentation stops here; deeper forks still list under their own parent. */
-export const THREAD_LIST_MAX_FORK_DEPTH = 3;
+/** Visual indentation stops here; deeper threads still list under their own display parent. */
+export const THREAD_LIST_MAX_NESTING_DEPTH = 3;
 
 export type NestableThread = Pick<
   EnvironmentThreadShell,
@@ -18,15 +18,15 @@ export type NestableThread = Pick<
 
 /**
  * `time`: a group sits at its highest-ranked member's position.
- * `manual`: order keys place a group at its parent's position; a fork's key only orders siblings.
+ * `manual`: order keys place a group at its top-level thread's position; a nested thread's key only orders siblings.
  */
 export type ThreadListOrdering = "time" | "manual";
 
 export interface ThreadListRow<T> {
   readonly thread: T;
   readonly depth: number;
-  /** Whether forks of this thread are listed in the same section, so it gets a chevron. */
-  readonly hasForks: boolean;
+  /** Whether threads nest under this one in the same section, so it gets a chevron. */
+  readonly hasNested: boolean;
   readonly expanded: boolean;
   /**
    * An ancestor of the revealed thread. Collapsing it must also drop the reveal, or the
@@ -34,7 +34,7 @@ export interface ThreadListRow<T> {
    */
   readonly revealing: boolean;
   /** Every descendant a collapsed parent hides; empty while expanded. */
-  readonly hiddenForks: readonly T[];
+  readonly hiddenNested: readonly T[];
 }
 
 export interface ThreadListNestingOptions {
@@ -48,7 +48,7 @@ export interface ThreadListNestingOptions {
   readonly revealThreadKey?: string | null;
 }
 
-const NO_FORKS: readonly never[] = [];
+const NO_NESTED: readonly never[] = [];
 
 const threadKeyOf = (thread: NestableThread) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
@@ -140,16 +140,16 @@ export function nestThreadListSection<T extends NestableThread>(
   };
   const emit = (index: number, level: number) => {
     const thread = threads[index]!;
-    const hasForks = children[index]!.length > 0;
+    const hasNested = children[index]!.length > 0;
     const key = threadKeyOf(thread);
-    const expanded = !hasForks || !collapsed.has(key);
+    const expanded = !hasNested || !collapsed.has(key);
     rows.push({
       thread,
-      depth: Math.min(level, THREAD_LIST_MAX_FORK_DEPTH),
-      hasForks,
+      depth: Math.min(level, THREAD_LIST_MAX_NESTING_DEPTH),
+      hasNested,
       expanded,
       revealing: revealing.has(key),
-      hiddenForks: expanded ? NO_FORKS : collectDescendants(index, []),
+      hiddenNested: expanded ? NO_NESTED : collectDescendants(index, []),
     });
     if (expanded) for (const child of children[index]!) emit(child, level + 1);
   };
@@ -162,9 +162,9 @@ export function nestThreadListSection<T extends NestableThread>(
   return rows;
 }
 
-export type HiddenForksStatus = "approval" | "input" | "working" | "unread";
+export type HiddenNestedStatus = "approval" | "input" | "working" | "unread";
 
-const HIDDEN_FORKS_STATUS_RANK: ReadonlyArray<HiddenForksStatus> = [
+const HIDDEN_NESTED_STATUS_RANK: ReadonlyArray<HiddenNestedStatus> = [
   "approval",
   "input",
   "working",
@@ -172,31 +172,31 @@ const HIDDEN_FORKS_STATUS_RANK: ReadonlyArray<HiddenForksStatus> = [
 ];
 
 /**
- * The most urgent status among a collapsed parent's hidden forks, so a fork waiting on the user is
+ * The most urgent status among the nested threads a collapsed one hides, so one waiting on the user is
  * never invisible: needs approval or input > working > unread completion.
  */
-export function resolveHiddenForksStatus(
-  forks: ReadonlyArray<ThreadListRowStatusInput>,
-): HiddenForksStatus | null {
-  let best: number = HIDDEN_FORKS_STATUS_RANK.length;
-  for (const fork of forks) {
-    const status = resolveThreadListRowStatus(fork);
-    const summary: HiddenForksStatus | null =
+export function resolveHiddenNestedStatus(
+  nested: ReadonlyArray<ThreadListRowStatusInput>,
+): HiddenNestedStatus | null {
+  let best: number = HIDDEN_NESTED_STATUS_RANK.length;
+  for (const thread of nested) {
+    const status = resolveThreadListRowStatus(thread);
+    const summary: HiddenNestedStatus | null =
       status === "approval" || status === "input"
         ? status
         : status === "working" || status === "preparing"
           ? "working"
-          : status === "ready" && hasUnseenCompletion(fork)
+          : status === "ready" && hasUnseenCompletion(thread)
             ? "unread"
             : null;
-    if (summary !== null) best = Math.min(best, HIDDEN_FORKS_STATUS_RANK.indexOf(summary));
+    if (summary !== null) best = Math.min(best, HIDDEN_NESTED_STATUS_RANK.indexOf(summary));
   }
-  return HIDDEN_FORKS_STATUS_RANK[best] ?? null;
+  return HIDDEN_NESTED_STATUS_RANK[best] ?? null;
 }
 
 /**
- * A manually ordered section's group roots only, so moves reorder whole groups by the parent's
- * key and a fork never takes a slot of its own.
+ * A manually ordered section's group roots only, so moves reorder whole groups by the top-level
+ * thread's key and a nested thread never takes a slot of its own.
  */
 export function threadListGroupRoots<T extends NestableThread>(threads: readonly T[]): T[] {
   return nestThreadListSection(threads, { ordering: "manual" }).flatMap((row) =>

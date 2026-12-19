@@ -23915,18 +23915,6 @@
   "62b6f1ea6c79004f": "Im Nebenchat erklären",
   "98afa28c2ea8727f": "Dieser Thread konnte nicht geforkt werden.",
   "b5f4d375b3069e2e": "Thread: Forken",
-  "09a9781f13a37267": "Forks einklappen",
-  "b751f8b75eb1403e": "Forks ausklappen",
-  "ceef6e97132dfabd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Fork ausgeblendet"],
-        "other": [["count"], " Forks ausgeblendet"]
-      }
-    ]
-  ],
   "5c2b2995282e1dd0": "Erklär-Vorlagen",
   "7e7b781736290459": "erklären nebenchat auswahl zitat prompt vorlagen explain side chat",
   "d00655e4ba4bb8de": "Markiere Text in einer Antwort des Assistenten und wähle dann „Im Nebenchat erklären“, um für jede aktivierte Vorlage einen Nebenchat zu öffnen. Jeder Nebenchat beginnt mit der Unterhaltung dieses Threads.",
@@ -23967,5 +23955,17 @@
   "600f3309ff332718": "Dieser Anbieter ist in dieser Umgebung nicht verfügbar. Nebenchats nutzen das Modell des Hauptthreads.",
   "607b901b165f0edd": "Hauptthread folgen",
   "8415c1dc0b258a4c": "Festes Modell",
-  "50545a6b155c42e8": "Ein Nebenchat startet noch. Versuche es gleich noch einmal."
+  "50545a6b155c42e8": "Ein Nebenchat startet noch. Versuche es gleich noch einmal.",
+  "8a72324e108e2b6b": "Verschachtelte Threads einklappen",
+  "b5080319d6cb47c1": "Verschachtelte Threads ausklappen",
+  "94b50ca3966a6e02": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verschachtelter Thread ausgeblendet"],
+        "other": [["count"], " verschachtelte Threads ausgeblendet"]
+      }
+    ]
+  ]
 }

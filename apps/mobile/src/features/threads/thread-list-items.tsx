@@ -44,8 +44,8 @@ import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-select
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import {
-  resolveHiddenForksStatus,
-  type HiddenForksStatus,
+  resolveHiddenNestedStatus,
+  type HiddenNestedStatus,
 } from "@t3tools/client-runtime/state/thread-nesting";
 import type { ThreadListNesting } from "@t3tools/client-runtime/state/thread-list";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -395,7 +395,7 @@ export function ThreadRowStatus(props: {
 /** Matches the web sidebar's indent per nesting level. */
 const FORK_INDENT_PER_DEPTH = 16;
 
-function hiddenForksStatusLabel(status: HiddenForksStatus | null): StatusLabel | undefined {
+function hiddenForksStatusLabel(status: HiddenNestedStatus | null): StatusLabel | undefined {
   if (status === null) return undefined;
   return status === "unread"
     ? threadRowStatusLabel("ready", { goalActive: false, unread: true })
@@ -406,7 +406,7 @@ function hiddenForksStatusLabel(status: HiddenForksStatus | null): StatusLabel |
 function ThreadForkToggle(props: {
   readonly expanded: boolean;
   readonly hiddenForkCount: number;
-  readonly hiddenForksStatus: HiddenForksStatus | null;
+  readonly hiddenForksStatus: HiddenNestedStatus | null;
   readonly selected: boolean;
   readonly tintClassName: string;
   readonly textClassName: string;
@@ -1480,13 +1480,13 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onStartMultiSelect,
     onToggleMultiSelect,
   } = props;
-  const forksExpanded = nesting?.hasForks === true ? nesting.expanded : null;
+  const forksExpanded = nesting?.hasNested === true ? nesting.expanded : null;
   const revealing = nesting?.revealing === true;
-  const hiddenForks = nesting?.hiddenForks;
-  const hiddenForkCount = hiddenForks?.length ?? 0;
+  const hiddenNested = nesting?.hiddenNested;
+  const hiddenForkCount = hiddenNested?.length ?? 0;
   const hiddenForksStatus = useMemo(
-    () => (hiddenForks?.length ? resolveHiddenForksStatus(hiddenForks) : null),
-    [hiddenForks],
+    () => (hiddenNested?.length ? resolveHiddenNestedStatus(hiddenNested) : null),
+    [hiddenNested],
   );
   const canToggleForks = forksExpanded !== null && onToggleForks !== undefined;
   const handleToggleForks = useCallback(() => {

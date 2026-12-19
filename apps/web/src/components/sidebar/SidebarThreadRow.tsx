@@ -114,7 +114,7 @@ import {
   shouldRecedeThreadListRow,
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
-import { resolveHiddenForksStatus } from "@t3tools/client-runtime/state/thread-nesting";
+import { resolveHiddenNestedStatus } from "@t3tools/client-runtime/state/thread-nesting";
 import {
   animateSidebarLayoutChanges,
   resolveSidebarRowAccessibility,
@@ -879,36 +879,36 @@ export function ThreadTopStatusLabel(props: {
   );
 }
 
-const NO_HIDDEN_FORKS: readonly SidebarThreadSummary[] = [];
-const FORK_INDENT_CLASS_NAMES = ["", "ms-4", "ms-8", "ms-12"] as const;
+const NO_HIDDEN_NESTED: readonly SidebarThreadSummary[] = [];
+const NESTING_INDENT_CLASS_NAMES = ["", "ms-4", "ms-8", "ms-12"] as const;
 // Padding, so the group's connector line stays in place.
-const OUTLINE_FORK_INDENT_CLASS_NAMES = ["ps-5", "ps-9", "ps-13", "ps-17"] as const;
+const OUTLINE_NESTING_INDENT_CLASS_NAMES = ["ps-5", "ps-9", "ps-13", "ps-17"] as const;
 
-function SidebarForkToggle(props: {
+function SidebarNestedToggle(props: {
   expanded: boolean;
-  hiddenForks: readonly SidebarThreadSummary[];
+  hiddenNested: readonly SidebarThreadSummary[];
   onToggle: (event: ReactMouseEvent) => void;
   /** Folder rows hang the chevron in the gutter so their titles stay aligned. */
   hanging?: boolean;
 }) {
   const gt = useGT();
-  const { hiddenForks } = props;
+  const { hiddenNested } = props;
   const hiddenStatus = useUiStateStore((state) =>
-    hiddenForks.length === 0
+    hiddenNested.length === 0
       ? null
-      : resolveHiddenForksStatus(
-          hiddenForks.map((fork) => ({
-            ...fork,
+      : resolveHiddenNestedStatus(
+          hiddenNested.map((thread) => ({
+            ...thread,
             lastVisitedAt: resolveThreadLastVisitedAt(
-              fork.lastVisitedAt,
+              thread.lastVisitedAt,
               state.threadLastVisitedAtById[
-                scopedThreadKey(scopeThreadRef(fork.environmentId, fork.id))
+                scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
               ],
             ),
           })),
         ),
   );
-  const count = hiddenForks.length;
+  const count = hiddenNested.length;
   const status =
     hiddenStatus === null
       ? null
@@ -923,8 +923,8 @@ function SidebarForkToggle(props: {
       <button
         type="button"
         aria-expanded={props.expanded}
-        aria-label={props.expanded ? gt`Collapse forks` : gt`Expand forks`}
-        data-testid="sidebar-fork-toggle"
+        aria-label={props.expanded ? gt`Collapse nested threads` : gt`Expand nested threads`}
+        data-testid="sidebar-nested-toggle"
         onClick={props.onToggle}
         className={cn(
           "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground/65 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -938,7 +938,7 @@ function SidebarForkToggle(props: {
       </button>
       {count === 0 ? null : (
         <span
-          data-testid="sidebar-fork-hidden-count"
+          data-testid="sidebar-nested-hidden-count"
           className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground text-xs tabular-nums"
         >
           <span aria-hidden>+{count}</span>
@@ -946,8 +946,8 @@ function SidebarForkToggle(props: {
             {gt`${plural(
               { count },
               {
-                one: part`${{ count }} fork hidden`,
-                other: part`${{ count }} forks hidden`,
+                one: part`${{ count }} nested thread hidden`,
+                other: part`${{ count }} nested threads hidden`,
               },
             )}`}
           </span>
@@ -978,15 +978,15 @@ type SidebarThreadRowProps = {
   activeGroup?: boolean | undefined;
   /** Outline rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
-  // Fork generations below a parent listed in the same section, capped by the nesting module.
-  forkDepth?: number | undefined;
-  // Set only on a parent whose forks list in the same section; drives the chevron.
-  forksExpanded?: boolean | undefined;
-  // Every fork a collapsed parent hides, for its count and most urgent status.
-  hiddenForks?: readonly SidebarThreadSummary[] | undefined;
+  // Levels below the top one in the same section, capped by the nesting module.
+  nestingDepth?: number | undefined;
+  // Set only on a thread with nested threads in the same section; drives the chevron.
+  nestedExpanded?: boolean | undefined;
+  // Every nested thread a collapsed one hides, for its count and most urgent status.
+  hiddenNested?: readonly SidebarThreadSummary[] | undefined;
   /** An ancestor of the open thread, so collapsing it must also stop revealing that thread. */
-  forksRevealing?: boolean | undefined;
-  onToggleForks?:
+  nestedRevealing?: boolean | undefined;
+  onToggleNested?:
     | ((threadRef: ScopedThreadRef, collapsed: boolean, revealing: boolean) => void)
     | undefined;
   layout: SidebarRowLayout;
@@ -1346,17 +1346,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.stopPropagation();
     onUnsnooze(threadRef);
   };
-  const { forksExpanded, onToggleForks } = props;
-  const forkToggle =
-    forksExpanded === undefined || onToggleForks === undefined ? null : (
-      <SidebarForkToggle
-        expanded={forksExpanded}
-        hiddenForks={props.hiddenForks ?? NO_HIDDEN_FORKS}
+  const { nestedExpanded, onToggleNested } = props;
+  const nestedToggle =
+    nestedExpanded === undefined || onToggleNested === undefined ? null : (
+      <SidebarNestedToggle
+        expanded={nestedExpanded}
+        hiddenNested={props.hiddenNested ?? NO_HIDDEN_NESTED}
         hanging={variant === "folder" || variant === "folder-multiline"}
         onToggle={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          onToggleForks(threadRef, forksExpanded, props.forksRevealing === true);
+          onToggleNested(threadRef, nestedExpanded, props.nestedRevealing === true);
         }}
       />
     );
@@ -2018,12 +2018,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           "list-none",
           !outline && skipOffscreenClassName,
           (!outline || props.dragInGroup === false) &&
-            FORK_INDENT_CLASS_NAMES[props.forkDepth ?? 0],
+            NESTING_INDENT_CLASS_NAMES[props.nestingDepth ?? 0],
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) &&
-            OUTLINE_FORK_INDENT_CLASS_NAMES[outline ? (props.forkDepth ?? 0) : 0],
+            OUTLINE_NESTING_INDENT_CLASS_NAMES[outline ? (props.nestingDepth ?? 0) : 0],
           outline && "relative",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
@@ -2095,7 +2095,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {forkToggle}
+            {nestedToggle}
             {inFolder ? null : (
               <span
                 className={cn(
@@ -2291,7 +2291,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
-        FORK_INDENT_CLASS_NAMES[props.forkDepth ?? 0],
+        NESTING_INDENT_CLASS_NAMES[props.nestingDepth ?? 0],
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}
@@ -2345,7 +2345,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 LINE_BADGE_ROOM_CLASS_NAME,
               )}
             >
-              {forkToggle}
+              {nestedToggle}
               {draftIndicator}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the
@@ -2480,7 +2480,7 @@ const scrollHighlightedResultIntoView = (node: HTMLLIElement | null) => {
 export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props: {
   isSettled: boolean;
   thread: SidebarThreadSummary;
-  forkDepth?: number | undefined;
+  nestingDepth?: number | undefined;
   project: EnvironmentProject | null;
   projectIconFallbacks?: ReadonlyArray<EnvironmentProject> | undefined;
   projectDisplayName: string | null;
@@ -2583,7 +2583,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     <li
       ref={props.scrollIntoView ? scrollHighlightedResultIntoView : undefined}
       role="presentation"
-      className={cn("list-none", FORK_INDENT_CLASS_NAMES[props.forkDepth ?? 0])}
+      className={cn("list-none", NESTING_INDENT_CLASS_NAMES[props.nestingDepth ?? 0])}
       {...fileDropHandlers}
     >
       <ThreadHoverCardTrigger

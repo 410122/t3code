@@ -23685,18 +23685,6 @@
   "62b6f1ea6c79004f": "Förklara i sidochatt",
   "98afa28c2ea8727f": "Det gick inte att forka den här tråden.",
   "b5f4d375b3069e2e": "Tråd: forka",
-  "09a9781f13a37267": "Fäll ihop forkar",
-  "b751f8b75eb1403e": "Fäll ut forkar",
-  "ceef6e97132dfabd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fork dold"],
-        "other": [["count"], " forkar dolda"]
-      }
-    ]
-  ],
   "5c2b2995282e1dd0": "Förklaringsmallar",
   "7e7b781736290459": "förklara sidochatt markering citat prompt mallar explain side chat",
   "d00655e4ba4bb8de": "Markera text i ett svar från assistenten och välj Förklara i sidochatt för att öppna en sidochatt för varje aktiverad mall. Varje sidochatt utgår från den här trådens konversation.",
@@ -23739,5 +23727,17 @@
   "600f3309ff332718": "Leverantören är inte tillgänglig i den här miljön. Sidochattar använder huvudtrådens modell.",
   "607b901b165f0edd": "Följ huvudtråden",
   "8415c1dc0b258a4c": "Fast modell",
-  "50545a6b155c42e8": "En sidochatt startar fortfarande. Försök igen om en stund."
+  "50545a6b155c42e8": "En sidochatt startar fortfarande. Försök igen om en stund.",
+  "8a72324e108e2b6b": "Fäll ihop kapslade trådar",
+  "b5080319d6cb47c1": "Fäll ut kapslade trådar",
+  "94b50ca3966a6e02": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nästlad tråd dold"],
+        "other": [["count"], " nästlade trådar dolda"]
+      }
+    ]
+  ]
 }

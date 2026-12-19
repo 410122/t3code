@@ -1493,12 +1493,12 @@ describe("sidebar fork groups", () => {
 
     await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "Collapse forks", exact: true }).first(),
+      screen.getByRole("button", { name: "Collapse nested threads", exact: true }).first(),
     );
 
     await expect.element(screen.getByText("Fork A")).not.toBeInTheDocument();
     await expect.element(screen.getByText("Fork B")).not.toBeInTheDocument();
-    await expect.element(screen.getByText("2 forks hidden")).toBeInTheDocument();
+    await expect.element(screen.getByText("2 nested threads hidden")).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
 
     // Jump numbering counts visible rows, so the second jump skips the hidden forks.
@@ -1509,7 +1509,7 @@ describe("sidebar fork groups", () => {
     );
     navigate.mockClear();
 
-    const expand = screen.getByRole("button", { name: "Expand forks", exact: true });
+    const expand = screen.getByRole("button", { name: "Expand nested threads", exact: true });
     await expect.element(expand).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(expand);
 
@@ -1528,11 +1528,11 @@ describe("sidebar fork groups", () => {
 
     await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "Collapse forks", exact: true }).first(),
+      screen.getByRole("button", { name: "Collapse nested threads", exact: true }).first(),
     );
 
     await expect.element(screen.getByText("Fork B")).not.toBeInTheDocument();
-    await expect.element(screen.getByText("2 forks hidden")).toBeInTheDocument();
+    await expect.element(screen.getByText("2 nested threads hidden")).toBeInTheDocument();
     expect(useUiStateStore.getState().collapsedForkParentKeys).toEqual([parentKey]);
   });
 
@@ -1547,11 +1547,11 @@ describe("sidebar fork groups", () => {
 
     await expect.element(screen.getByText("Fork B")).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "Collapse forks", exact: true }).first(),
+      screen.getByRole("button", { name: "Collapse nested threads", exact: true }).first(),
     );
 
     await expect.element(screen.getByText("Fork A")).not.toBeInTheDocument();
-    await expect.element(screen.getByText("2 forks hidden")).toBeInTheDocument();
+    await expect.element(screen.getByText("2 nested threads hidden")).toBeInTheDocument();
   });
 });
 

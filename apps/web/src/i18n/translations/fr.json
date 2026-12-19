@@ -23960,18 +23960,6 @@
   "62b6f1ea6c79004f": "Expliquer dans une discussion annexe",
   "98afa28c2ea8727f": "Impossible de créer un fork de ce fil.",
   "b5f4d375b3069e2e": "Fil : créer un fork",
-  "09a9781f13a37267": "Replier les forks",
-  "b751f8b75eb1403e": "Déplier les forks",
-  "ceef6e97132dfabd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fork masqué"],
-        "other": [["count"], " forks masqués"]
-      }
-    ]
-  ],
   "5c2b2995282e1dd0": "Modèles d’explication",
   "7e7b781736290459": "expliquer discussion annexe sélection citation prompt modèles explain side chat",
   "d00655e4ba4bb8de": "Sélectionnez du texte dans une réponse de l’assistant, puis choisissez Expliquer dans une discussion annexe pour ouvrir une discussion annexe par modèle activé. Chacune part de la conversation de ce fil.",
@@ -24012,5 +24000,17 @@
   "600f3309ff332718": "Ce fournisseur n’est pas disponible dans cet environnement. Les discussions annexes utilisent le modèle du fil principal.",
   "607b901b165f0edd": "Suivre le fil principal",
   "8415c1dc0b258a4c": "Modèle fixe",
-  "50545a6b155c42e8": "Une discussion annexe est encore en cours de démarrage. Réessayez dans un instant."
+  "50545a6b155c42e8": "Une discussion annexe est encore en cours de démarrage. Réessayez dans un instant.",
+  "8a72324e108e2b6b": "Replier les fils imbriqués",
+  "b5080319d6cb47c1": "Déplier les fils imbriqués",
+  "94b50ca3966a6e02": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil imbriqué masqué"],
+        "other": [["count"], " fils imbriqués masqués"]
+      }
+    ]
+  ]
 }

@@ -23546,18 +23546,6 @@
   "62b6f1ea6c79004f": "Explain in side chat",
   "98afa28c2ea8727f": "Failed to fork this thread.",
   "b5f4d375b3069e2e": "Thread: Fork",
-  "09a9781f13a37267": "Collapse forks",
-  "b751f8b75eb1403e": "Expand forks",
-  "ceef6e97132dfabd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fork hidden"],
-        "other": [["count"], " forks hidden"]
-      }
-    ]
-  ],
   "5c2b2995282e1dd0": "Explain presets",
   "7e7b781736290459": "explain in side chat selection quote prompt presets",
   "d00655e4ba4bb8de": "Select text in an assistant response, then choose Explain in side chat to open a side chat for each enabled preset. Each side chat starts from this thread's conversation.",
@@ -23600,5 +23588,17 @@
   "600f3309ff332718": "This provider is not available on this environment. Side chats use the main thread's model.",
   "607b901b165f0edd": "Follow main thread",
   "8415c1dc0b258a4c": "Fixed model",
-  "50545a6b155c42e8": "A side chat is still starting. Try again in a moment."
+  "50545a6b155c42e8": "A side chat is still starting. Try again in a moment.",
+  "8a72324e108e2b6b": "Collapse nested threads",
+  "b5080319d6cb47c1": "Expand nested threads",
+  "94b50ca3966a6e02": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nested thread hidden"],
+        "other": [["count"], " nested threads hidden"]
+      }
+    ]
+  ]
 }

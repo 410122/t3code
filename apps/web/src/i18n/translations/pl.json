@@ -25545,18 +25545,6 @@
   "62b6f1ea6c79004f": "Wyjaśnij w czacie bocznym",
   "98afa28c2ea8727f": "Nie udało się sforkować tego wątku.",
   "b5f4d375b3069e2e": "Wątek: Sforkuj",
-  "09a9781f13a37267": "Zwiń forki",
-  "b751f8b75eb1403e": "Rozwiń forki",
-  "ceef6e97132dfabd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fork ukryty"],
-        "other": [["count"], " forków ukrytych"]
-      }
-    ]
-  ],
   "5c2b2995282e1dd0": "Szablony wyjaśnień",
   "7e7b781736290459": "wyjaśnij czat boczny zaznaczenie cytat prompt szablony explain side chat",
   "d00655e4ba4bb8de": "Zaznacz tekst w odpowiedzi asystenta, a następnie wybierz Wyjaśnij w czacie bocznym, aby otworzyć czat boczny dla każdego włączonego szablonu. Każdy czat boczny zaczyna od rozmowy z tego wątku.",
@@ -25599,5 +25587,17 @@
   "600f3309ff332718": "Ten dostawca nie jest dostępny w tym środowisku. Czaty boczne używają modelu głównego wątku.",
   "607b901b165f0edd": "Podążaj za głównym wątkiem",
   "8415c1dc0b258a4c": "Stały model",
-  "50545a6b155c42e8": "Czat boczny wciąż się uruchamia. Spróbuj ponownie za chwilę."
+  "50545a6b155c42e8": "Czat boczny wciąż się uruchamia. Spróbuj ponownie za chwilę.",
+  "8a72324e108e2b6b": "Zwiń zagnieżdżone wątki",
+  "b5080319d6cb47c1": "Rozwiń zagnieżdżone wątki",
+  "94b50ca3966a6e02": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zagnieżdżony wątek ukryty"],
+        "other": [["count"], " zagnieżdżonych wątków ukrytych"]
+      }
+    ]
+  ]
 }

@@ -17,7 +17,7 @@ import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { planPinnedReorder } from "@t3tools/client-runtime/state/thread-sort";
-import { resolveHiddenForksStatus } from "@t3tools/client-runtime/state/thread-nesting";
+import { resolveHiddenNestedStatus } from "@t3tools/client-runtime/state/thread-nesting";
 import {
   createPendingThreadOrder,
   createThreadMovePlanner,
@@ -1146,9 +1146,11 @@ describe("fork nesting", () => {
     layout.items.map((item) => [
       item.thread.id,
       item.nesting?.depth ?? 0,
-      item.nesting?.hasForks ? item.nesting.expanded : null,
-      item.nesting?.hiddenForks.length ?? 0,
-      item.nesting?.hiddenForks.length ? resolveHiddenForksStatus(item.nesting.hiddenForks) : null,
+      item.nesting?.hasNested ? item.nesting.expanded : null,
+      item.nesting?.hiddenNested.length ?? 0,
+      item.nesting?.hiddenNested.length
+        ? resolveHiddenNestedStatus(item.nesting.hiddenNested)
+        : null,
     ]);
 
   it("lists each fork under its parent, one level per generation", () => {

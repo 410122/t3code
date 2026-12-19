@@ -37,8 +37,8 @@ import {
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
 import type { ThreadListProvider } from "@t3tools/client-runtime/state/thread-list-environments";
 import {
-  resolveHiddenForksStatus,
-  type HiddenForksStatus,
+  resolveHiddenNestedStatus,
+  type HiddenNestedStatus,
 } from "@t3tools/client-runtime/state/thread-nesting";
 import {
   providerInstanceNameLabel,
@@ -1306,14 +1306,14 @@ function ThreadListRowView(props: ThreadRowData) {
   const { thread, variant, nesting } = item.item;
   const snoozedRow = item.item.snoozed;
   const forkDepth = nesting?.depth ?? 0;
-  const forksExpanded = nesting?.hasForks === true && nesting.expanded;
+  const forksExpanded = nesting?.hasNested === true && nesting.expanded;
   const toggleForks = () => {
     Actions.setForksCollapsed(thread, forksExpanded);
     if (forksExpanded && nesting?.revealing === true) context.dismissReveal();
   };
   const forkSummary =
-    nesting === undefined || nesting.hiddenForks.length === 0 ? null : (
-      <HiddenForksSummary forks={nesting.hiddenForks} />
+    nesting === undefined || nesting.hiddenNested.length === 0 ? null : (
+      <HiddenForksSummary forks={nesting.hiddenNested} />
     );
   const project = context.project;
   const canOperate = context.canOperate;
@@ -1557,7 +1557,7 @@ function ThreadListRowView(props: ThreadRowData) {
       resolve: m,
     });
     const rowMenu = triageOnly ? filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id)) : menu;
-    return nesting?.hasForks === true
+    return nesting?.hasNested === true
       ? [
           {
             id: "toggle-forks",
@@ -1935,7 +1935,7 @@ function ThreadListRowView(props: ThreadRowData) {
       ) : (
         <View layout={FORK_INDENT_LAYOUTS[forkDepth]}>
           {bodyWithSelection}
-          {nesting.hasForks && !selectionMode ? (
+          {nesting.hasNested && !selectionMode ? (
             <Pressable
               onPress={toggleForks}
               layout={
@@ -2009,7 +2009,7 @@ function ThreadListRowView(props: ThreadRowData) {
 
 export const ThreadListRow = memo(ThreadListRowView, threadRowsEqual);
 
-const HIDDEN_FORKS_STATUS: Record<HiddenForksStatus, StatusEntry> = {
+const HIDDEN_FORKS_STATUS: Record<HiddenNestedStatus, StatusEntry> = {
   approval: STATUS_BY_STATUS.approval!,
   input: STATUS_BY_STATUS.input!,
   working: STATUS_BY_STATUS.working!,
@@ -2019,7 +2019,7 @@ const HIDDEN_FORKS_STATUS: Record<HiddenForksStatus, StatusEntry> = {
 /** How many threads a collapsed thread hides and the most urgent status among them. */
 function HiddenForksSummary(props: { readonly forks: ReadonlyArray<EnvironmentThreadShell> }) {
   const theme = useTheme();
-  const status = resolveHiddenForksStatus(props.forks);
+  const status = resolveHiddenNestedStatus(props.forks);
   const entry = status === null ? null : HIDDEN_FORKS_STATUS[status];
   return (
     <View layout={FORK_SUMMARY_LAYOUT}>

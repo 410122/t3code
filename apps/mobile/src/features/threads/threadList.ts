@@ -715,11 +715,11 @@ const sortSettledThreadsReusingLast = createMemoizedSettledThreadSorter<Environm
 type ThreadRow = ThreadListRow<EnvironmentThreadShell>;
 
 const nestingFields = (nesting: ThreadListNesting) =>
-  nesting.depth > 0 || nesting.hasForks ? { nesting } : {};
+  nesting.depth > 0 || nesting.hasNested ? { nesting } : {};
 
 // The whole section in list order, nested threads a collapsed one hides included.
 const sectionThreadsOfRows = (rows: readonly ThreadRow[]) =>
-  rows.flatMap((row) => [row.thread, ...row.hiddenForks]);
+  rows.flatMap((row) => [row.thread, ...row.hiddenNested]);
 
 export function buildThreadListItems(input: {
   readonly pendingOrder?: PendingThreadOrder | null;
@@ -936,7 +936,7 @@ export function buildThreadListItems(input: {
             startIndex: items.length,
             toggledGroupKeys: input.toggledGroupKeys,
             selectedThreadKey,
-            hiddenForksOf: (thread) => rowByThread.get(thread)?.hiddenForks ?? [],
+            hiddenForksOf: (thread) => rowByThread.get(thread)?.hiddenNested ?? [],
           });
     groupHeadings.push(...grouped.headings);
     for (const thread of grouped.threads) {

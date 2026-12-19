@@ -44,7 +44,7 @@ export interface UiProjectState {
 
 export interface UiThreadState {
   threadLastVisitedAtById: Record<string, string>;
-  /** Scoped keys of parent threads whose forks the user collapsed; groups default to expanded. */
+  /** Scoped keys of threads whose nested threads the user collapsed. Saved state, so it keeps its name. */
   collapsedForkParentKeys: string[];
 }
 
@@ -338,11 +338,7 @@ function setProjectExpanded(
   };
 }
 
-function setForkGroupCollapsed(
-  state: UiState,
-  parentThreadKey: string,
-  collapsed: boolean,
-): UiState {
+function setNestedCollapsed(state: UiState, parentThreadKey: string, collapsed: boolean): UiState {
   const keys = toggleCollapsedKey(state.collapsedForkParentKeys, parentThreadKey, collapsed);
   return keys === state.collapsedForkParentKeys
     ? state
@@ -390,7 +386,7 @@ interface UiStateStore extends UiState {
   setSidebarProjectScopeKeys: (projectKeys: readonly string[]) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
-  setForkGroupCollapsed: (parentThreadKey: string, collapsed: boolean) => void;
+  setNestedCollapsed: (parentThreadKey: string, collapsed: boolean) => void;
   reorderProjects: (groups: readonly ProjectOrderGroup[], from: number, to: number) => void;
 }
 
@@ -448,8 +444,8 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
   setProjectExpanded: (projectIds, expanded) =>
     set((state) => setProjectExpanded(state, projectIds, expanded)),
-  setForkGroupCollapsed: (parentThreadKey, collapsed) =>
-    set((state) => setForkGroupCollapsed(state, parentThreadKey, collapsed)),
+  setNestedCollapsed: (parentThreadKey, collapsed) =>
+    set((state) => setNestedCollapsed(state, parentThreadKey, collapsed)),
   reorderProjects: (groups, from, to) => set((state) => reorderProjects(state, groups, from, to)),
 }));
 

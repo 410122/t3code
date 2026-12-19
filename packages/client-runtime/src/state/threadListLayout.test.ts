@@ -93,10 +93,10 @@ const rowsOf = (layout: ThreadListLayout) =>
   layout.items.map(({ thread, nesting }) =>
     [
       `${thread.id}@${nesting?.depth ?? 0}`,
-      nesting?.hasForks === true
+      nesting?.hasNested === true
         ? nesting.expanded
           ? "v"
-          : `>+${nesting.hiddenForks.length}`
+          : `>+${nesting.hiddenNested.length}`
         : "",
     ].join(""),
   );

@@ -23861,18 +23861,6 @@
   "62b6f1ea6c79004f": "Explicar no chat paralelo",
   "98afa28c2ea8727f": "Falha ao criar um fork desta thread.",
   "b5f4d375b3069e2e": "Thread: criar fork",
-  "09a9781f13a37267": "Recolher forks",
-  "b751f8b75eb1403e": "Expandir forks",
-  "ceef6e97132dfabd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fork oculto"],
-        "other": [["count"], " forks ocultos"]
-      }
-    ]
-  ],
   "5c2b2995282e1dd0": "Predefinições de explicação",
   "7e7b781736290459": "explicar chat paralelo seleção citação prompt predefinições explain side chat",
   "d00655e4ba4bb8de": "Selecione um texto em uma resposta do assistente e escolha Explicar no chat paralelo para abrir um chat paralelo para cada predefinição ativada. Cada chat paralelo começa da conversa desta thread.",
@@ -23913,5 +23901,17 @@
   "600f3309ff332718": "Este provedor não está disponível neste ambiente. Os chats paralelos usam o modelo da thread principal.",
   "607b901b165f0edd": "Seguir thread principal",
   "8415c1dc0b258a4c": "Modelo fixo",
-  "50545a6b155c42e8": "Um chat paralelo ainda está começando. Tente novamente em instantes."
+  "50545a6b155c42e8": "Um chat paralelo ainda está começando. Tente novamente em instantes.",
+  "8a72324e108e2b6b": "Recolher threads aninhadas",
+  "b5080319d6cb47c1": "Expandir threads aninhadas",
+  "94b50ca3966a6e02": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread aninhada oculta"],
+        "other": [["count"], " threads aninhadas ocultas"]
+      }
+    ]
+  ]
 }

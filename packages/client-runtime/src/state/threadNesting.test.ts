@@ -5,7 +5,7 @@ import {
   createMemoizedThreadListNester,
   nestThreadListSection,
   resolveDisplayParentMoves,
-  resolveHiddenForksStatus,
+  resolveHiddenNestedStatus,
   threadListGroupsRowCount,
   toggleCollapsedKey,
   type NestableThread,
@@ -272,7 +272,7 @@ describe("collapsing forks", () => {
     nestThreadListSection(threads, { collapsedParentKeys: collapsed }).map(
       (row) =>
         `${row.thread.id}@${row.depth}` +
-        (row.hasForks ? (row.expanded ? " v" : ` > +${row.hiddenForks.length}`) : ""),
+        (row.hasNested ? (row.expanded ? " v" : ` > +${row.hiddenNested.length}`) : ""),
     );
 
   it("shows a chevron only on threads with forks in the section", () => {
@@ -387,7 +387,7 @@ describe("toggleCollapsedKey", () => {
   });
 });
 
-describe("resolveHiddenForksStatus", () => {
+describe("resolveHiddenNestedStatus", () => {
   const idle: ThreadListRowStatusInput = {
     hasPendingApprovals: false,
     hasPendingUserInput: false,
@@ -422,14 +422,14 @@ describe("resolveHiddenForksStatus", () => {
   const needsInput = { ...idle, hasPendingUserInput: true };
 
   it("is quiet when no hidden fork needs anything", () => {
-    expect(resolveHiddenForksStatus([idle, readCompletion])).toBeNull();
+    expect(resolveHiddenNestedStatus([idle, readCompletion])).toBeNull();
   });
 
   it("ranks needs input or approval over working over an unread completion", () => {
-    expect(resolveHiddenForksStatus([unreadCompletion, running, needsInput])).toBe("input");
-    expect(resolveHiddenForksStatus([needsApproval, unreadCompletion])).toBe("approval");
-    expect(resolveHiddenForksStatus([unreadCompletion, running, idle])).toBe("working");
-    expect(resolveHiddenForksStatus([readCompletion, unreadCompletion])).toBe("unread");
+    expect(resolveHiddenNestedStatus([unreadCompletion, running, needsInput])).toBe("input");
+    expect(resolveHiddenNestedStatus([needsApproval, unreadCompletion])).toBe("approval");
+    expect(resolveHiddenNestedStatus([unreadCompletion, running, idle])).toBe("working");
+    expect(resolveHiddenNestedStatus([readCompletion, unreadCompletion])).toBe("unread");
   });
 });
 

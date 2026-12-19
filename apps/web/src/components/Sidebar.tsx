@@ -52,7 +52,7 @@ import {
   displayParentKey,
   nestsBelow,
   nestThreadListSection,
-  THREAD_LIST_MAX_FORK_DEPTH,
+  THREAD_LIST_MAX_NESTING_DEPTH,
   threadListGroupsRowCount,
   type ThreadListRow,
 } from "@t3tools/client-runtime/state/thread-nesting";
@@ -612,7 +612,7 @@ function resolveDraggedSettledOrder(input: {
   const { activeKey, threadByKey, settledThreads } = input;
   const thread = threadByKey.get(activeKey);
   if (thread === undefined) return NO_DRAGGED_SETTLED;
-  // Visible rows only: forks a collapsed parent hides have no row to preview.
+  // Visible rows only: nested threads a collapsed one hides have no row to preview.
   const rows = nestThreadListSection(
     sortSettledThreads([
       ...settledThreads.filter((candidate) => threadShellKey(candidate) !== activeKey),
@@ -640,9 +640,9 @@ function createSectionNesters() {
 const threadsOfRows = (rows: ReadonlyArray<ThreadListRow<EnvironmentThreadShell>>) =>
   rows.map((row) => row.thread);
 
-// The whole section in list order, forks a collapsed parent hides included.
+// The whole section in list order, nested threads a collapsed one hides included.
 const sectionThreadsOfRows = (rows: ReadonlyArray<ThreadListRow<EnvironmentThreadShell>>) =>
-  rows.flatMap((row) => [row.thread, ...row.hiddenForks]);
+  rows.flatMap((row) => [row.thread, ...row.hiddenNested]);
 
 function routeThreadOnly(
   threads: readonly EnvironmentThreadShell[],
@@ -763,8 +763,8 @@ function useSidebarThreads(input: {
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
-  // The Settled page counts groups, so a page boundary never splits a parent from its forks.
-  // Nested without collapse so its rows line up with `settledThreads`, hidden forks included.
+  // The Settled page counts groups, so a page boundary never splits a thread from its nested threads.
+  // Nested without collapse so its rows line up with `settledThreads`, hidden threads included.
   const listedSettledRows = sectionNesters.listedSettled(
     settledThreads.filter(olderSettledShelf.isListed),
   );
@@ -784,7 +784,7 @@ function useSidebarThreads(input: {
   });
   const olderSettledFailed = useOlderSettledShelfGrowth(olderSettledShelf, listedSettledGroupCount);
   const { settledCount, hiddenSettledCount } = shelves;
-  // A collapsed shelf or a settled page can leave a fork without its parent; that fork lists flat.
+  // A collapsed shelf or a settled page can leave a nested thread without its display parent; it lists flat.
   const nestingRowByKey = new Map<string, ThreadListRow<EnvironmentThreadShell>>();
   const visibleRowsOf = (
     rendered: readonly EnvironmentThreadShell[],
@@ -794,7 +794,7 @@ function useSidebarThreads(input: {
     // Shelves hand back the section list itself when they list all of it.
     const rows = rendered === section ? sectionRows : nestThreadListSection(rendered, nesting);
     for (const row of rows) {
-      if (row.depth > 0 || row.hasForks) nestingRowByKey.set(threadShellKey(row.thread), row);
+      if (row.depth > 0 || row.hasNested) nestingRowByKey.set(threadShellKey(row.thread), row);
     }
     return threadsOfRows(rows);
   };
@@ -863,11 +863,11 @@ function useSidebarThreads(input: {
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
   ];
-  const hiddenForks = [...nestingRowByKey.values()].flatMap((row) => row.hiddenForks);
+  const hiddenNested = [...nestingRowByKey.values()].flatMap((row) => row.hiddenNested);
   const parentByKey = new Map<string, string>();
   for (const thread of [
     ...[...nestingRowByKey.values()].flatMap((row) => (row.depth > 0 ? [row.thread] : [])),
-    ...hiddenForks,
+    ...hiddenNested,
   ]) {
     const parent = displayParentKey(thread);
     if (parent !== null) parentByKey.set(threadShellKey(thread), parent);
@@ -937,13 +937,13 @@ function useSidebarThreads(input: {
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     nestingRowByKey,
     parentByKey,
-    // Forks a collapsed parent hides have no row, but a group drag still moves them.
+    // Nested threads a collapsed one hides have no row, but a group drag still moves them.
     threadByKey: new Map(
-      [...orderedThreads, ...hiddenForks].map(
+      [...orderedThreads, ...hiddenNested].map(
         (thread) => [threadShellKey(thread), thread] as const,
       ),
     ),
-    hiddenForkKeys: new Set(hiddenForks.map(threadShellKey)),
+    hiddenNestedKeys: new Set(hiddenNested.map(threadShellKey)),
     settledPageThreads: shelves.renderedSettledThreads,
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
@@ -1707,7 +1707,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     orderedThreadKeys: allOrderedThreadKeys,
     nestingRowByKey,
     parentByKey,
-    hiddenForkKeys,
+    hiddenNestedKeys,
     settledPageThreads,
     renderedPinnedThreads,
     renderedActiveThreads,
@@ -1853,7 +1853,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // Keep the unvirtualized sidebar search list bounded when a query matches a large project name.
       titleLimit: 50,
     });
-  // A matching fork nests under its parent only when the parent matches too.
+  // A matching thread nests under its display parent only when that one matches too.
   const [nestSearchResults] = useState(createMemoizedThreadListNester<EnvironmentThreadShell>);
   const threadSearchRows = nestSearchResults([...threadTitleResults, ...threadContentResults]);
   const threadSearchResults = threadsOfRows(threadSearchRows);
@@ -2577,9 +2577,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     })();
   };
-  const setForkGroupCollapsed = useUiStateStore((store) => store.setForkGroupCollapsed);
-  const toggleForks = (threadRef: ScopedThreadRef, collapsed: boolean, revealing: boolean) => {
-    setForkGroupCollapsed(scopedThreadKey(threadRef), collapsed);
+  const setNestedCollapsed = useUiStateStore((store) => store.setNestedCollapsed);
+  const toggleNested = (threadRef: ScopedThreadRef, collapsed: boolean, revealing: boolean) => {
+    setNestedCollapsed(scopedThreadKey(threadRef), collapsed);
     if (collapsed && revealing) setReveal((current) => ({ ...current, dismissed: true }));
   };
   const attemptUnpin = (
@@ -2766,7 +2766,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         // Only these sections place rows by order key, so only there do hidden rows need a place.
         const hiddenRows = (
           projectFolders === null && (section === "pinned" || section === "active")
-            ? (nestingRowByKey.get(key)?.hiddenForks ?? [])
+            ? (nestingRowByKey.get(key)?.hiddenNested ?? [])
             : []
         ).map((hidden): SidebarListItem => ({
           kind: "thread",
@@ -3165,7 +3165,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setOptimisticDrop(drop);
     // A thread dropped into a collapsed list must stay visible.
     for (let parent = target.parent; parent !== null; parent = parentByKey.get(parent) ?? null) {
-      if (collapsedForkParentKeys.includes(parent)) setForkGroupCollapsed(parent, false);
+      if (collapsedForkParentKeys.includes(parent)) setNestedCollapsed(parent, false);
     }
     const release = () => setOptimisticDrop((current) => (current === drop ? null : current));
     const savedKeys = new Set<string>();
@@ -4331,7 +4331,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         isSettled={settledThreadKeys.has(threadKey)}
                         key={threadKey}
                         thread={thread}
-                        forkDepth={depth}
+                        nestingDepth={depth}
                         project={
                           projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
                         }
@@ -4496,7 +4496,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             : isNestedUnder(parentByKey, key, activeKey)
                               ? dragLevel + level - sidebarNestingLevel(parentByKey, activeKey)
                               : dragLevel + level + 1;
-                      return moved === null ? depth : Math.min(moved, THREAD_LIST_MAX_FORK_DEPTH);
+                      return moved === null
+                        ? depth
+                        : Math.min(moved, THREAD_LIST_MAX_NESTING_DEPTH);
                     };
                     const renderThreadRow = (
                       thread: EnvironmentThreadShell,
@@ -4534,17 +4536,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
-                          forkDepth={
+                          nestingDepth={
                             outline?.collapsed ? 0 : previewDepth(threadKey, nestingRow?.depth)
                           }
-                          forksExpanded={nestingRow?.hasForks ? nestingRow.expanded : undefined}
-                          hiddenForks={nestingRow?.hiddenForks}
-                          forksRevealing={nestingRow?.revealing}
-                          onToggleForks={toggleForks}
+                          nestedExpanded={nestingRow?.hasNested ? nestingRow.expanded : undefined}
+                          hiddenNested={nestingRow?.hiddenNested}
+                          nestedRevealing={nestingRow?.revealing}
+                          onToggleNested={toggleNested}
                           lastInGroup={
                             outline?.collapsed === true ||
                             outline?.members.findLast(
-                              (member) => !hiddenForkKeys.has(threadShellKey(member)),
+                              (member) => !hiddenNestedKeys.has(threadShellKey(member)),
                             ) === thread
                           }
                           followsGroupDrag={outline !== undefined && outline === draggedOutline}
