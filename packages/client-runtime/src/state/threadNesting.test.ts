@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   createMemoizedThreadListNester,
+  displayParentAncestors,
   nestThreadListSection,
   resolveDisplayParentMoves,
   resolveHiddenNestedStatus,
@@ -203,6 +204,16 @@ describe("resolveDisplayParentMoves", () => {
         unlisted: [thread("between", { forkOf: "fork" })],
       }).underForkOrigin,
     ).toBe(false);
+  });
+
+  it("names the listed threads to expand so a thread moved under its origin stays visible", () => {
+    const fork = thread("fork", { forkOf: "origin" });
+    const origin = thread("origin", { under: "top" });
+    expect(displayParentAncestors(fork, [thread("top"), origin, fork])).toEqual([
+      `${LOCAL}:origin`,
+      `${LOCAL}:top`,
+    ]);
+    expect(displayParentAncestors(fork, [thread("top"), fork])).toEqual([]);
   });
 });
 

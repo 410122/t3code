@@ -97,6 +97,10 @@ export function useThreadListShelfPreferences() {
     });
   };
 
+  const expandNested = (threadKey: string) => {
+    if (collapsedForkParentKeys.includes(threadKey)) setNestedCollapsed(threadKey, false);
+  };
+
   const toggleThreadGroup = ({ section, group }: ThreadListGroupHeading) => {
     if (!loaded) return;
     void savePreferences({
@@ -114,6 +118,7 @@ export function useThreadListShelfPreferences() {
     loaded,
     collapsedForkParentKeys,
     setNestedCollapsed,
+    expandNested,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,

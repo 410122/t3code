@@ -1,10 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import {
-  type AtomCommandResult,
-  isAtomCommandInterrupted,
-} from "@t3tools/client-runtime/state/runtime";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  type DisplayParentMove,
+  findThreadSection,
+  moveThreadDisplayParent,
+} from "@t3tools/client-runtime/state/thread-display-parent";
 import {
   type createInboxReturnTracker,
   inboxActiveOrder,
@@ -13,9 +15,6 @@ import {
   partitionThreadList,
   type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
-import { resolveDisplayParentMoves } from "@t3tools/client-runtime/state/thread-nesting";
-import { planMoveToTopLevel } from "@t3tools/client-runtime/state/thread-order";
-import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { AuthOrchestrationOperateScope, EnvironmentId, type ProjectId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
@@ -23,7 +22,6 @@ import { msg, useMessages } from "gt-react-native";
 import { useMemo } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useStableCallback } from "../../lib/useStableCallback";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
@@ -38,11 +36,7 @@ import {
 } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { queuedThreadKeysAtom } from "../../state/use-thread-outbox";
-import {
-  type DisplayParentMove,
-  displayParentSections,
-  type DisplayParentSource,
-} from "./threadDisplayParent";
+import type { DisplayParentSource } from "./threadDisplayParent";
 
 // Not subscribed: threads a list leaves out change often and matter only to the cycle check, which
 // a move repeats.
@@ -79,6 +73,8 @@ export function useMoveThreadDisplayParent(list: {
   readonly workingShelfEnabled: boolean;
   readonly projectFolders: ThreadListProjectFolders | null;
   readonly inbox: ReturnType<ReturnType<typeof createInboxReturnTracker>["observe"]>;
+  /** Expands a collapsed thread, so one moved under it stays visible. */
+  readonly expand: (threadKey: string) => void;
 }) {
   const m = useMessages();
   const options = { reportFailure: false };
@@ -87,18 +83,9 @@ export function useMoveThreadDisplayParent(list: {
   const reorderActive = useAtomCommand(threadEnvironment.reorderActive, options);
 
   return useStableCallback(async (row: EnvironmentThreadShell, move: DisplayParentMove) => {
-    const reportFailure = (result: AtomCommandResult<unknown, unknown>) => {
-      if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-      const error = Cause.squash(result.cause);
-      Dialog.alert(
-        m(msg("Could not move thread")),
-        (error instanceof Error ? errorDisplayMessage(error, m) : null) ??
-          m(msg("The thread could not be moved.")),
-      );
-    };
     const canOperate = (id: EnvironmentId) =>
       readEnvironmentScope(id, AuthOrchestrationOperateScope);
-    const { environmentId, id: threadId } = row;
+    const { environmentId } = row;
     if (!canOperate(environmentId)) {
       Dialog.alert(
         m(msg("Could not move thread")),
@@ -122,80 +109,36 @@ export function useMoveThreadDisplayParent(list: {
       isWorking: list.inbox.isWorking,
       inboxReturnAt: list.inbox.returnedAt,
     });
-    const isRow = (thread: EnvironmentThreadShell) =>
-      thread.id === threadId && thread.environmentId === environmentId;
-    const view = displayParentSections(partition, list.projectFolders).find(({ rows }) =>
-      rows.some(isRow),
-    );
-    const thread = view?.rows.find(isRow);
-    if (view === undefined || thread === undefined) return;
-    const threads = readThreads();
-    const moves = resolveDisplayParentMoves({
-      thread,
-      section: view.rows,
-      listed: partition.visibleThreads,
-      threads,
+    const view = findThreadSection({
+      thread: row,
+      partition,
+      projectFolders: list.projectFolders,
+      activeOrder: workingShelfEnabled ? inboxActiveOrder(list.inbox.returnedAt) : undefined,
     });
-    if (move === "move-fork-origin") {
-      if (!moves.underForkOrigin) return;
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      reportFailure(
-        await setDisplayParent({ environmentId, input: { threadId, displayParent: null } }),
-      );
-      return;
-    }
-    if (moves.toTopLevel === null) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const section = view.section === "pinned" ? "pinned" : "active";
-    const assignments = planMoveToTopLevel({
+    const thread = view?.rows.find(
+      (candidate) => candidate.id === row.id && candidate.environmentId === environmentId,
+    );
+    if (view === null || thread === undefined) return;
+    const result = await moveThreadDisplayParent({
       thread,
-      below: moves.toTopLevel.below,
-      section: view.section,
-      rows: view.rows,
-      threads,
+      move,
+      view,
+      threads: readThreads(),
       reorderableEnvironmentIds: new Set(
         appAtomRegistry.get(connectedEnvironmentIdsAtom).filter(canOperate),
       ),
-      activeOrder: workingShelfEnabled ? inboxActiveOrder(list.inbox.returnedAt) : undefined,
+      onStart: () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light),
+      expand: list.expand,
+      setDisplayParent,
+      reorderPin,
+      reorderActive,
     });
-    const threadKey = scopedThreadKey(environmentId, threadId);
-    const threadByKey = new Map(
-      threads.map((shell) => [scopedThreadKey(shell.environmentId, shell.id), shell]),
-    );
-    if (section === "pinned") {
-      for (const { id } of assignments) ThreadUndo.invalidate("pin", id);
-    }
-    // Rarely, neighbors need new keys to make room. They keep their order, so these go first.
-    const reorder = section === "pinned" ? reorderPin : reorderActive;
-    const neighbors = await Promise.all(
-      assignments.flatMap(({ id, orderKey }) => {
-        const neighbor = id === threadKey ? undefined : threadByKey.get(id);
-        if (neighbor === undefined) return [];
-        return [
-          reorder({
-            environmentId: neighbor.environmentId,
-            input: { threadId: neighbor.id, orderKey },
-          }),
-        ];
-      }),
-    );
-    const refused = neighbors.find((result) => result._tag === "Failure");
-    if (refused !== undefined) {
-      reportFailure(refused);
-      return;
-    }
-    const orderKey = assignments.find(({ id }) => id === threadKey)?.orderKey;
-    reportFailure(
-      await setDisplayParent({
-        environmentId,
-        input: {
-          threadId,
-          displayParent: { type: "top-level" },
-          ...(orderKey === undefined
-            ? {}
-            : { place: { section, orderKey, previous: thread.displayParent ?? null } }),
-        },
-      }),
+    if (result?._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    const error = Cause.squash(result.cause);
+    Dialog.alert(
+      m(msg("Could not move thread")),
+      (error instanceof Error ? errorDisplayMessage(error, m) : null) ??
+        m(msg("The thread could not be moved.")),
     );
   });
 }

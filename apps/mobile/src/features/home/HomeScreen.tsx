@@ -497,6 +497,7 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleWorkingShelf,
     collapsedForkParentKeys,
     setNestedCollapsed,
+    expandNested,
     toggleProjectFolder,
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
@@ -584,6 +585,7 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     projectFolders,
     inbox,
+    expand: expandNested,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.

@@ -21,7 +21,6 @@ import { threadArrangementOpenAtom } from "../../state/thread-order";
 import { staleThreadRowEnvironmentIdsAtom, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
-import type { DisplayParentMove } from "./threadDisplayParent";
 import type { ThreadMoveDestination } from "./threadOrder";
 import type {
   EnvironmentProject,
@@ -47,6 +46,7 @@ import {
   resolveHiddenNestedStatus,
   type HiddenNestedStatus,
 } from "@t3tools/client-runtime/state/thread-nesting";
+import type { DisplayParentMove } from "@t3tools/client-runtime/state/thread-display-parent";
 import type { ThreadListNesting } from "@t3tools/client-runtime/state/thread-list";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";

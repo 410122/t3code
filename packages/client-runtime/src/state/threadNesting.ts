@@ -253,6 +253,23 @@ function canReturnToForkOrigin<T extends NestableThread>(input: {
   return !nestsBelow(byKey, originKey, threadKeyOf(thread));
 }
 
+/** The scoped keys of the threads in `section` that `thread` lists under, nearest first. */
+export function displayParentAncestors(
+  thread: NestableThread,
+  section: readonly NestableThread[],
+): readonly string[] {
+  const byKey = new Map(section.map((candidate) => [threadKeyOf(candidate), candidate]));
+  const ancestors: string[] = [];
+  let key = displayParentKey(thread);
+  while (key !== null && !ancestors.includes(key)) {
+    const parent = byKey.get(key);
+    if (parent === undefined || parent.group?.id !== thread.group?.id) break;
+    ancestors.push(key);
+    key = displayParentKey(parent);
+  }
+  return ancestors;
+}
+
 /**
  * Whether `key` is `ancestorKey` or has it above it, so saving the first as the display parent of
  * the second would form a cycle. Sections do not matter here.

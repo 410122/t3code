@@ -1,23 +1,18 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
-  type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { inboxActiveOrder } from "@t3tools/client-runtime/state/thread-inbox";
 import {
-  partitionThreadList,
-  type ThreadListSection,
-} from "@t3tools/client-runtime/state/thread-list";
-import {
-  type DisplayParentMoves,
-  resolveDisplayParentMoves,
-} from "@t3tools/client-runtime/state/thread-nesting";
-import { planMoveToTopLevel } from "@t3tools/client-runtime/state/thread-order";
-import type { ActiveOrder } from "@t3tools/client-runtime/state/thread-sort";
-import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+  type DisplayParentMove,
+  findThreadSection,
+  moveThreadDisplayParent,
+  offeredDisplayParentMoves,
+  type ThreadSectionView,
+} from "@t3tools/client-runtime/state/thread-display-parent";
+import { partitionThreadList } from "@t3tools/client-runtime/state/thread-list";
 import {
   AuthOrchestrationOperateScope,
   effectiveDisplayParentId,
@@ -30,6 +25,7 @@ import { msg, useMessages } from "gt-react";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { useUiStateStore } from "../uiStateStore";
 import {
   readDelegatedUnderParent,
   readEnvironmentSupportsThreadDisplayParent,
@@ -49,15 +45,6 @@ export function displayParentChoice(
 ): ThreadDisplayParent | null {
   if (parentId === effectiveDisplayParentId({ lineage: thread.lineage })) return null;
   return parentId === null ? { type: "top-level" } : { type: "thread", threadId: parentId };
-}
-
-/** The thread list section that shows a thread. */
-export interface ThreadSectionView {
-  readonly section: ThreadListSection;
-  /** The section's threads in list order, with the ones a collapsed thread hides. */
-  readonly rows: readonly EnvironmentThreadShell[];
-  readonly listed: readonly EnvironmentThreadShell[];
-  readonly activeOrder?: ActiveOrder<EnvironmentThreadShell> | undefined;
 }
 
 type ReadSectionView = (thread: EnvironmentThreadShell) => ThreadSectionView | null;
@@ -82,60 +69,29 @@ function unfilteredSectionView(thread: EnvironmentThreadShell): ThreadSectionVie
     delegatedUnderParent: readDelegatedUnderParent(),
     workingShelfEnabled,
   });
-  const sections = {
-    pinned: partition.pinnedThreads,
-    active: partition.activeThreads,
-    working: partition.workingThreads,
-    snoozed: partition.snoozedThreads,
-    settled: partition.settledThreads,
-  } satisfies Record<ThreadListSection, readonly EnvironmentThreadShell[]>;
-  for (const section of ["pinned", "active", "working", "snoozed", "settled"] as const) {
-    const rows = sections[section];
-    if (rows.some((row) => row.id === thread.id && row.environmentId === thread.environmentId)) {
-      return {
-        section,
-        rows,
-        listed: partition.visibleThreads,
-        activeOrder: workingShelfEnabled ? inboxActiveOrder() : undefined,
-      };
-    }
-  }
-  return null;
+  return findThreadSection({
+    thread,
+    partition,
+    projectFolders: null,
+    activeOrder: workingShelfEnabled ? inboxActiveOrder() : undefined,
+  });
 }
 
-const NO_MOVES: DisplayParentMoves<EnvironmentThreadShell> = {
-  toTopLevel: null,
-  underForkOrigin: false,
-};
-
-function readMoves(thread: EnvironmentThreadShell) {
+/** Null where no list shows the thread, or where it cannot have a display parent move. */
+function readSection(thread: EnvironmentThreadShell): ThreadSectionView | null {
   const { displayParent, lineage } = thread;
   if (
     (displayParent == null && lineage.relationshipToParent !== "fork") ||
     !readEnvironmentSupportsThreadDisplayParent(thread.environmentId)
   ) {
-    return { view: null, moves: NO_MOVES };
+    return null;
   }
-  const view = sidebarSectionView?.(thread) ?? unfilteredSectionView(thread);
-  return {
-    view,
-    moves:
-      view === null
-        ? NO_MOVES
-        : resolveDisplayParentMoves({
-            thread,
-            section: view.rows,
-            listed: view.listed,
-            threads: readThreadShells(),
-          }),
-  };
+  return sidebarSectionView?.(thread) ?? unfilteredSectionView(thread);
 }
 
 /** The display parent items a thread's menu shows. */
-export function readDisplayParentMoves(thread: EnvironmentThreadShell) {
-  const { toTopLevel, underForkOrigin } = readMoves(thread).moves;
-  return { toTopLevel: toTopLevel !== null, underForkOrigin };
-}
+export const readDisplayParentMoves = (thread: EnvironmentThreadShell) =>
+  offeredDisplayParentMoves(thread, readSection(thread), readThreadShells());
 
 export function useMoveThreadDisplayParent() {
   const m = useMessages();
@@ -143,87 +99,35 @@ export function useMoveThreadDisplayParent() {
   const setDisplayParent = useOrchestrationCommand(threadEnvironment.setDisplayParent, options);
   const reorderPin = useOrchestrationCommand(threadEnvironment.reorderPin, options);
   const reorderActive = useOrchestrationCommand(threadEnvironment.reorderActive, options);
+  const setNestedCollapsed = useUiStateStore((store) => store.setNestedCollapsed);
 
-  return async (threadRef: ScopedThreadRef, action: "move-top-level" | "move-fork-origin") => {
-    const reportFailure = (result: AtomCommandResult<unknown, unknown>) => {
-      if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: m(msg("Failed to move thread")),
-          description:
-            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
-        }),
-      );
-    };
+  return async (threadRef: ScopedThreadRef, move: DisplayParentMove) => {
     // Read again: the list can change while the menu is open.
     const thread = readThreadShell(threadRef);
-    if (thread === null) return;
-    const { view, moves } = readMoves(thread);
-    const { environmentId, threadId } = threadRef;
-    if (action === "move-fork-origin") {
-      if (!moves.underForkOrigin) return;
-      reportFailure(
-        await setDisplayParent({ environmentId, input: { threadId, displayParent: null } }),
-      );
-      return;
-    }
-    if (view === null || moves.toTopLevel === null) return;
-    const threads = readThreadShells();
-    const section = view.section === "pinned" ? "pinned" : "active";
-    const assignments = planMoveToTopLevel({
+    const view = thread === null ? null : readSection(thread);
+    if (thread === null || view === null) return;
+    const result = await moveThreadDisplayParent({
       thread,
-      below: moves.toTopLevel.below,
-      section: view.section,
-      rows: view.rows,
-      threads,
+      move,
+      view,
+      threads: readThreadShells(),
       reorderableEnvironmentIds: new Set(
         appAtomRegistry
           .get(environmentSummaries.connectedEnvironmentIdsAtom)
           .filter((id) => readEnvironmentScope(id, AuthOrchestrationOperateScope)),
       ),
-      activeOrder: view.activeOrder,
+      expand: (key) => setNestedCollapsed(key, false),
+      setDisplayParent,
+      reorderPin,
+      reorderActive,
     });
-    const threadKey = scopedThreadKey(threadRef);
-    const refByKey = new Map(
-      threads.map((row) => {
-        const ref = scopeThreadRef(row.environmentId, row.id);
-        return [scopedThreadKey(ref), ref] as const;
-      }),
-    );
-    if (section === "pinned") {
-      for (const { id } of assignments) ThreadUndo.invalidate("pin", id);
-    }
-    // Rarely, neighbors need new keys to make room. They keep their order, so these go first.
-    const neighbors = await Promise.all(
-      assignments.flatMap(({ id, orderKey }) => {
-        const ref = id === threadKey ? undefined : refByKey.get(id);
-        if (ref === undefined) return [];
-        const reorder = section === "pinned" ? reorderPin : reorderActive;
-        return [
-          reorder({
-            environmentId: ref.environmentId,
-            input: { threadId: ref.threadId, orderKey },
-          }),
-        ];
-      }),
-    );
-    const refused = neighbors.find((result) => result._tag === "Failure");
-    if (refused !== undefined) {
-      reportFailure(refused);
-      return;
-    }
-    const orderKey = assignments.find(({ id }) => id === threadKey)?.orderKey;
-    reportFailure(
-      await setDisplayParent({
-        environmentId,
-        input: {
-          threadId,
-          displayParent: { type: "top-level" },
-          ...(orderKey === undefined
-            ? {}
-            : { place: { section, orderKey, previous: thread.displayParent ?? null } }),
-        },
+    if (result?._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg("Failed to move thread")),
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
       }),
     );
   };

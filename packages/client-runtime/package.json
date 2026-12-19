@@ -540,6 +540,10 @@
       "types": "./src/state/threadList.ts",
       "default": "./src/state/threadList.ts"
     },
+    "./state/thread-display-parent": {
+      "types": "./src/state/threadDisplayParent.ts",
+      "default": "./src/state/threadDisplayParent.ts"
+    },
     "./state/thread-nesting": {
       "types": "./src/state/threadNesting.ts",
       "default": "./src/state/threadNesting.ts"

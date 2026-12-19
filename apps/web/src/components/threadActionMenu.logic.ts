@@ -1,4 +1,5 @@
 import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@t3tools/contracts";
+import type { DisplayParentMove } from "@t3tools/client-runtime/state/thread-display-parent";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { mSource, msg } from "gt-react";
 
@@ -21,8 +22,7 @@ export type ThreadActionMenuId =
   | `snooze:${string}`
   | "unsnooze"
   | GroupMenuId
-  | "move-top-level"
-  | "move-fork-origin"
+  | DisplayParentMove
   | "rename"
   | "regenerate-title"
   | "mark-unread"

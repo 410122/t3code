@@ -3,23 +3,23 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  type DisplayParentMove,
+  findThreadSection,
+  moveThreadDisplayParent,
+  offeredDisplayParentMoves,
+} from "@t3tools/client-runtime/state/thread-display-parent";
 import { inboxActiveOrder } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   getThreadListOrderedSection,
   partitionThreadList,
   type threadListInboxReturns,
   type ThreadListProjectFolders,
-  type ThreadListSection,
 } from "@t3tools/client-runtime/state/thread-list";
-import {
-  type DisplayParentMoves,
-  resolveDisplayParentMoves,
-  toggleCollapsedKey,
-} from "@t3tools/client-runtime/state/thread-nesting";
+import { toggleCollapsedKey } from "@t3tools/client-runtime/state/thread-nesting";
 import {
   createPendingThreadOrder,
   createThreadMovePlanner,
-  planMoveToTopLevel,
   threadDropLifecycle,
   type ThreadMoveDestination,
 } from "@t3tools/client-runtime/state/thread-order";
@@ -30,7 +30,6 @@ import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
   type ProjectId,
-  type ThreadDisplayParent,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -363,7 +362,13 @@ function offerBulkUndo(
 
 /** Collapse state is per device. */
 export function setNestedCollapsed(thread: Thread, collapsed: boolean) {
-  const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+  setNestedKeyCollapsed(
+    scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+    collapsed,
+  );
+}
+
+function setNestedKeyCollapsed(key: string, collapsed: boolean) {
   const keys = readPreferences().threadListCollapsedForkParents;
   const next = toggleCollapsedKey(keys, key, collapsed);
   if (next !== keys) void savePreferences({ threadListCollapsedForkParents: next });
@@ -950,13 +955,15 @@ export interface ThreadListView {
   readonly inbox: ReturnType<typeof threadListInboxReturns.observe>;
 }
 
-const NO_DISPLAY_PARENT_MOVES: DisplayParentMoves<Thread> = {
-  toTopLevel: null,
-  underForkOrigin: false,
-};
-
-/** The section that lists a thread, in list order, with the rows a collapsed thread hides. */
+/** Null where Chats does not list the thread, or where it cannot have a display parent move. */
 function readThreadSection(thread: Thread, view: ThreadListView) {
+  if (
+    (thread.displayParent == null && thread.lineage.relationshipToParent !== "fork") ||
+    appAtomRegistry.get(environmentServerConfigsAtom).get(thread.environmentId)?.environment
+      .capabilities.threadDisplayParent !== true
+  ) {
+    return null;
+  }
   const workingShelfEnabled = view.workingShelfEnabled && view.projectFolders === null;
   // Folders list by last message here, but web orders them by key, so a move plans by key.
   const partition = partitionThreadList({
@@ -971,74 +978,28 @@ function readThreadSection(thread: Thread, view: ThreadListView) {
     isWorking: view.inbox.isWorking,
     inboxReturnAt: view.inbox.returnedAt,
   });
-  const folder = view.projectFolders?.groups.find((group) =>
-    group.memberProjectRefs.some(
-      (ref) => ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
-    ),
-  );
-  const folderKeys =
-    folder &&
-    new Set(folder.memberProjectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`));
-  const sections: ReadonlyArray<readonly [ThreadListSection, ReadonlyArray<Thread>]> = [
-    ["pinned", partition.pinnedThreads],
-    [
-      "active",
-      folderKeys
-        ? partition.activeThreads.filter((row) =>
-            folderKeys.has(`${row.environmentId}:${row.projectId}`),
-          )
-        : partition.activeThreads,
-    ],
-    ["working", partition.workingThreads],
-    ["snoozed", partition.snoozedThreads],
-    ["settled", partition.settledThreads],
-  ];
-  const key = threadKey(thread);
-  const found = sections.find(([, rows]) => rows.some((row) => threadKey(row) === key));
-  return found === undefined
-    ? null
-    : {
-        section: found[0],
-        rows: found[1],
-        listed: partition.visibleThreads,
-        activeOrder: workingShelfEnabled
-          ? inboxActiveOrder<Thread>(view.inbox.returnedAt)
-          : undefined,
-      };
-}
-
-function resolveMoves(thread: Thread, view: ThreadListView) {
-  const none = { section: null, moves: NO_DISPLAY_PARENT_MOVES };
-  if (
-    (thread.displayParent == null && thread.lineage.relationshipToParent !== "fork") ||
-    appAtomRegistry.get(environmentServerConfigsAtom).get(thread.environmentId)?.environment
-      .capabilities.threadDisplayParent !== true
-  ) {
-    return none;
-  }
-  const section = readThreadSection(thread, view);
-  if (section === null) return none;
-  return {
-    section,
-    moves: resolveDisplayParentMoves({
-      thread,
-      section: section.rows,
-      listed: section.listed,
-      threads: appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-    }),
-  };
+  return findThreadSection({
+    thread,
+    partition,
+    projectFolders: view.projectFolders,
+    activeOrder: workingShelfEnabled ? inboxActiveOrder(view.inbox.returnedAt) : undefined,
+  });
 }
 
 /** The display parent items a row's menu shows. */
-export function readDisplayParentMoves(thread: Thread, view: ThreadListView) {
-  const { toTopLevel, underForkOrigin } = resolveMoves(liveThread(thread), view).moves;
-  return { toTopLevel: toTopLevel !== null, underForkOrigin };
+export function readDisplayParentMoves(input: Thread, view: ThreadListView) {
+  const thread = liveThread(input);
+  return offeredDisplayParentMoves(
+    thread,
+    readThreadSection(thread, view),
+    appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+  );
 }
 
 export async function moveDisplayParent(
   input: Thread,
-  action: "move-top-level" | "move-fork-origin",
-  view: ThreadListView,
+  move: DisplayParentMove,
+  listView: ThreadListView,
 ) {
   const title = m(msg("Could not move thread"));
   if (!checkPermission(input, title)) return false;
@@ -1048,44 +1009,14 @@ export async function moveDisplayParent(
   const holding = appAtomRegistry.get(steadyShellsHoldingEnvironmentIdsAtom);
   if (holding.has(input.environmentId)) return false;
   const thread = liveThread(input);
-  const key = threadKey(thread);
-  const { section: listed, moves } = resolveMoves(thread, view);
-  const save = async (
-    displayParent: ThreadDisplayParent | null,
-    place?: { readonly section: "pinned" | "active"; readonly orderKey: string },
-  ) => {
-    const result = await runAtomCommand(
-      appAtomRegistry,
-      threadEnvironment.setDisplayParent,
-      {
-        environmentId: thread.environmentId,
-        input: {
-          threadId: thread.id,
-          displayParent,
-          ...(place === undefined
-            ? {}
-            : { place: { ...place, previous: thread.displayParent ?? null } }),
-        },
-      },
-      { reportFailure: false },
-    );
-    if (result._tag === "Success") return true;
-    alert(title, failureText(result.cause, m(msg("The thread could not be moved."))));
-    return false;
-  };
-  if (action === "move-fork-origin") {
-    if (!moves.underForkOrigin) return false;
-    impactHaptic();
-    return save(null);
-  }
-  if (listed === null || moves.toTopLevel === null) return false;
-  const shells = appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
-  const assignments = planMoveToTopLevel({
+  const view = readThreadSection(thread, listView);
+  if (view === null) return false;
+  const options = { reportFailure: false };
+  const result = await moveThreadDisplayParent({
     thread,
-    below: moves.toTopLevel.below,
-    section: listed.section,
-    rows: listed.rows,
-    threads: shells,
+    move,
+    view,
+    threads: appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
     reorderableEnvironmentIds: new Set(
       appAtomRegistry
         .get(connectedEnvironmentIdsAtom)
@@ -1093,25 +1024,23 @@ export async function moveDisplayParent(
           (id) => !holding.has(id) && readEnvironmentScope(id, AuthOrchestrationOperateScope),
         ),
     ),
-    activeOrder: listed.activeOrder,
+    onStart: () => {
+      impactHaptic();
+      appAtomRegistry.set(threadDropBusyAtom, true);
+    },
+    expand: (key) => setNestedKeyCollapsed(key, false),
+    setDisplayParent: (target) =>
+      runAtomCommand(appAtomRegistry, threadEnvironment.setDisplayParent, target, options),
+    reorderPin: (target) =>
+      runAtomCommand(appAtomRegistry, threadEnvironment.reorderPin, target, options),
+    reorderActive: (target) =>
+      runAtomCommand(appAtomRegistry, threadEnvironment.reorderActive, target, options),
   });
-  const section = listed.section === "pinned" ? "pinned" : "active";
-  const orderKey = assignments.find(({ id }) => id === key)?.orderKey;
-  impactHaptic();
-  appAtomRegistry.set(threadDropBusyAtom, true);
-  if (section === "pinned" && orderKey !== undefined) ThreadUndo.invalidate("pin", key);
-  // Rarely, neighbors need new keys to make room. They keep their order, so these go first.
-  const moved =
-    (await sendMoves(
-      assignments.filter(({ id }) => id !== key),
-      new Map(shells.map((shell) => [threadKey(shell), shell])),
-      section,
-      title,
-      null,
-    )) &&
-    (await save({ type: "top-level" }, orderKey === undefined ? undefined : { section, orderKey }));
+  if (result === null) return false;
   appAtomRegistry.set(threadDropBusyAtom, false);
-  return moved;
+  if (result._tag === "Success") return true;
+  alert(title, failureText(result.cause, m(msg("The thread could not be moved."))));
+  return false;
 }
 
 export async function settleThreads(inputThreads: ReadonlyArray<Thread>): Promise<number> {
