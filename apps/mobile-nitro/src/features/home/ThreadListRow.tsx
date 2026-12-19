@@ -266,7 +266,7 @@ const SEARCH_FLUSH_LAYOUT = { marginTop: 4, paddingLeft: 0 } as const;
 const HISTORY_ICON_LAYOUT = { marginRight: -4 } as const;
 const PROVIDER_NAME_LAYOUT = { marginLeft: 6, maxWidth: 140 } as const;
 const DIVIDER_LAYOUT = { height: 1, marginLeft: 20 } as const;
-// Each fork generation indents by this much; the chevron sits in the row's leading padding.
+// Each nested level indents by this much; the chevron sits in the row's leading padding.
 const FORK_INDENT = 16;
 const FORK_DEPTHS = [0, 1, 2, 3] as const;
 const FORK_INDENT_LAYOUTS = FORK_DEPTHS.map((depth) => ({ paddingLeft: depth * FORK_INDENT }));
@@ -412,6 +412,8 @@ export interface ThreadRowContext {
   readonly selected: boolean;
   /** Stops revealing the open thread, after the user collapsed the group holding it. */
   readonly dismissReveal: () => void;
+  /** Reads what Chats lists now; a menu needs the whole section, not only its row. */
+  readonly readListView: () => Actions.ThreadListView;
   readonly selectionMode: boolean;
   readonly multiSelected: boolean;
   readonly onStartMultiSelect: (thread: EnvironmentThreadShell) => void;
@@ -771,7 +773,7 @@ interface ThreadCardProps {
   readonly pinned: boolean;
   readonly hasQueuedMessages: boolean;
   readonly timeLabel: string;
-  /** A collapsed parent's hidden-forks summary, listed first in the status cluster. */
+  /** A collapsed thread's hidden-threads summary, listed first in the status cluster. */
   readonly forkSummary?: ReactNode;
   readonly context: CardContext;
   /** Set for a thread in a group: the row shows only what differs from its siblings. */
@@ -1409,6 +1411,10 @@ function ThreadListRowView(props: ThreadRowData) {
       case "move-down":
         void Actions.moveThread(thread, "down");
         return;
+      case "move-top-level":
+      case "move-fork-origin":
+        void Actions.moveDisplayParent(thread, id, context.readListView());
+        return;
       case "arrange":
         navigation.push("ThreadArrangement", undefined);
         return;
@@ -1535,6 +1541,9 @@ function ThreadListRowView(props: ThreadRowData) {
       snoozeEntries,
       canMoveUp: item.canMoveUp,
       canMoveDown: item.canMoveDown,
+      displayParentMoves: canOperate
+        ? Actions.readDisplayParentMoves(thread, context.readListView())
+        : null,
       canShareWithGuest: canShareWithGuest(sharePermitted, config),
       canMoveWorkspace,
       canContinueElsewhere,
@@ -1552,7 +1561,9 @@ function ThreadListRowView(props: ThreadRowData) {
       ? [
           {
             id: "toggle-forks",
-            title: forksExpanded ? m(msg("Collapse forks")) : m(msg("Expand forks")),
+            title: forksExpanded
+              ? m(msg("Collapse nested threads"))
+              : m(msg("Expand nested threads")),
             systemImage: forksExpanded ? "chevron.down" : "chevron.right",
           },
           ...rowMenu,
@@ -2005,7 +2016,7 @@ const HIDDEN_FORKS_STATUS: Record<HiddenForksStatus, StatusEntry> = {
   unread: DONE_STATUS,
 };
 
-/** A collapsed parent's hidden fork count and the most urgent status among them. */
+/** How many threads a collapsed thread hides and the most urgent status among them. */
 function HiddenForksSummary(props: { readonly forks: ReadonlyArray<EnvironmentThreadShell> }) {
   const theme = useTheme();
   const status = resolveHiddenForksStatus(props.forks);
@@ -2070,6 +2081,8 @@ function threadRowMenu(input: {
   readonly snoozeEntries: ReadonlyArray<MenuEntry>;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+  /** Each item shows only when it would change where the thread is indented. */
+  readonly displayParentMoves: ReturnType<typeof Actions.readDisplayParentMoves> | null;
   readonly canShareWithGuest: boolean;
   readonly canMoveWorkspace: boolean;
   readonly canContinueElsewhere: boolean;
@@ -2209,6 +2222,18 @@ function threadRowMenu(input: {
   const groupsUnderMore = Platform.OS === "ios";
   const organizeBase: RowMenuAction[] = [
     ...(groupsUnderMore ? [] : groupMenuItems),
+    ...(input.displayParentMoves?.toTopLevel
+      ? [{ id: "move-top-level", title: m(msg("Move to top level")), image: "arrow.left" }]
+      : []),
+    ...(input.displayParentMoves?.underForkOrigin
+      ? [
+          {
+            id: "move-fork-origin",
+            title: m(msg("Move back under fork origin")),
+            image: "list.bullet.indent",
+          },
+        ]
+      : []),
     ...(input.canMoveWorkspace
       ? [
           {
