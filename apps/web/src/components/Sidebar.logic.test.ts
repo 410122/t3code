@@ -1336,6 +1336,34 @@ describe("Working shelf (beta)", () => {
         expect("d" < write!.orderKey && write!.orderKey < "f").toBe(true);
       });
 
+      it.each([
+        { name: "from below", drag: "a", over: "a" },
+        { name: "from a later group", drag: "h1", over: "heading:H" },
+        { name: "from above", drag: "e1", over: "g2" },
+      ])("nests under the last member of another group $name", ({ drag, over }) => {
+        const list = [
+          marker("pinned-divider"),
+          heading("E"),
+          member("e1", "E"),
+          heading("G"),
+          member("g1", "G"),
+          member("g2", "G"),
+          ...(drag === "a" ? [] : [heading("H"), member("h1", "H")]),
+          row("a", "active"),
+          marker("settled-header"),
+        ];
+        const nesting = savedNesting({}, () => true);
+        expect(resolveSidebarDropTarget(list, drag, over, { ...nesting, steps: 1 })).toMatchObject({
+          group: "G",
+          parent: "g2",
+          level: 1,
+          savesParent: true,
+          above: [],
+        });
+        // Without the sideways step, the drop stays out of the group.
+        expect(resolveSidebarDropTarget(list, drag, over, nesting)?.group).not.toBe("G");
+      });
+
       it("lists a group's flat fork under the thread that joins the group", () => {
         // "a" is ungrouped, so its fork "g1" lists flat in G.
         const nesting: SidebarNesting = {

@@ -366,6 +366,7 @@ const isHidden = (item: SidebarListItem | undefined) =>
 /**
  * Where a drag over `overId` puts the dragged row, joining or leaving a thread group by its place.
  * In Active, groups list above ungrouped threads, so a drop across that line returns null.
+ * Below the last member of a group, a drop stays out of the group unless it moves right to nest.
  * A thread carries the threads nested below it while it keeps its section and group.
  */
 export function resolveSidebarDropTarget(
@@ -426,6 +427,20 @@ function resolveDropTargetOf(
   const down = overIndex > activeIndex;
   let at = down ? Math.max(activeIndex, overIndex - block.length + 1) : overIndex;
   const prior = rest[at - 1];
+  const own = active.group ?? null;
+  // A thread that comes back from Snoozed or Settled keeps its group wherever it lands.
+  const staysInGroup = active.section === "snoozed" || active.section === "settled";
+  /** Whether the drag moves right to nest under the row above a slot, which draws in the open. */
+  const nestsAbove = (index: number) => {
+    const above = rest[index - 1];
+    if (active.kind !== "thread" || staysInGroup || (nesting.steps ?? 0) <= 0) return false;
+    if (above?.kind !== "thread" || isHidden(above)) return false;
+    const collapsed = rest.some(
+      (item) => item.kind === "group" && item.collapsed && inGroup(above, item.group),
+    );
+    const root = sidebarAncestors(parents, above.key)[0] ?? above.key;
+    return !collapsed && nesting.canNest(active.key, root);
+  };
   if (active.kind === "group") {
     const host = prior?.kind === "marker" ? undefined : prior?.group;
     if (host !== undefined && inGroup(rest[at], host)) {
@@ -436,15 +451,27 @@ function resolveDropTargetOf(
       }
     }
   } else if (over.kind === "group" && !down) {
-    // A collapsed heading takes the drop, whichever member the open thread leaves visible.
-    if (over.collapsed || !inGroup(items[overIndex + 1], over.group)) at += 1;
+    // A collapsed heading takes the drop, whichever member the open thread leaves visible. Its
+    // members are hidden, so a drag that moves right nests under the row above the heading.
+    if ((over.collapsed && !nestsAbove(at)) || !inGroup(items[overIndex + 1], over.group)) at += 1;
   } else if (down && over.kind === "thread") {
     // Below a visible row, the drop lands past the rows it hides.
     while (isHidden(rest[at]) && inSameGroup(rest[at], over)) at += 1;
   }
-  const own = active.group ?? null;
+  const entersGroupAbove = (index: number) => {
+    const above = rest[index - 1];
+    return (
+      nestsAbove(index) &&
+      above?.kind === "thread" &&
+      above.group !== undefined &&
+      above.group !== own &&
+      !inGroup(rest[index], above.group) &&
+      sectionAtSidebarSlot(rest, index) !== "settled"
+    );
+  };
   const groupAt = (index: number) => {
     const before = rest[index - 1];
+    if (before?.kind === "thread" && entersGroupAbove(index)) return before.group ?? null;
     if (active.kind === "group" || overIndex === activeIndex) return own;
     if (sectionAtSidebarSlot(rest, index) === "settled") return own;
     if (before?.kind === "group") return before.group;
@@ -454,8 +481,6 @@ function resolveDropTargetOf(
       ? before.group
       : null;
   };
-  // A thread that comes back from Snoozed or Settled keeps its group wherever it lands.
-  const staysInGroup = active.section === "snoozed" || active.section === "settled";
   const levelsAt = (index: number): SidebarSlotLevels => {
     const above = rest[index - 1];
     const below = rest[index];
@@ -518,7 +543,8 @@ function resolveDropTargetOf(
         group = landsIn;
       }
     } else {
-      level = pickSlotLevel(levels, listedUnder, steps);
+      // From outside the group above, the first step nests at the first level.
+      level = pickSlotLevel(levels, entersGroupAbove(at) ? null : listedUnder, steps);
       parent = levels.parents[level]!;
       // Moved left in another section, the thread also drops a choice that section does not list.
       const leaves = section !== active.section && steps < 0;
