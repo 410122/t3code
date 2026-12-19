@@ -732,6 +732,8 @@
   "3b5b5a99c61ce092": "Aufgeweckt",
   "1afc6188772d29dd": "Thread konnte nicht zurückgestellt werden",
   "feb74aaaa671c005": "Dieser Zeitpunkt ist bereits vorbei. Wähle einen anderen.",
+  "8a72324e108e2b6b": "Verschachtelte Threads einklappen",
+  "b5080319d6cb47c1": "Verschachtelte Threads ausklappen",
   "ac0e7f48d9a9bd7e": "Zurückstellen",
   "b457763e63509c34": ["Wählen, wann ", ["title"], " zurückgestellt wird"],
   "ec4f6e28432c3506": "Zurückstellen bis",
@@ -13776,6 +13778,8 @@
   "0d3c18666db35887": ["Gruppenaktionen für ", ["name"]],
   "f5deed8066f7edd5": "In Gruppe verschieben",
   "56b266bf0bdd0a1c": "Zu Gruppe hinzufügen",
+  "7d7ac887e18608c0": "Auf oberste Ebene verschieben",
+  "de8f6632a2302eda": "Zurück unter den Fork-Ursprung verschieben",
   "f5abe37d221769d7": "Neue Gruppe…",
   "78b96e6088c4cb45": "Aus Gruppe entfernen",
   "e94e473de6830d10": "Gruppe",
@@ -14584,10 +14588,6 @@
   "35191466396e93e0": ["+", ["percent"], " % jetzt"],
   "eb1790e015a8b351": ["+", ["percent"], " % Wird gleich zurückgesetzt"],
   "8e371011c030c973": ["+", ["percent"], " % in ", ["duration"]],
-  "09a9781f13a37267": "Forks einklappen",
-  "b751f8b75eb1403e": "Forks ausklappen",
-  "8a72324e108e2b6b": "Verschachtelte Threads einklappen",
-  "b5080319d6cb47c1": "Verschachtelte Threads ausklappen",
   "94b50ca3966a6e02": [
     [
       "count",
@@ -14597,7 +14597,5 @@
         "other": [["count"], " verschachtelte Threads ausgeblendet"]
       }
     ]
-  ],
-  "7d7ac887e18608c0": "Auf oberste Ebene verschieben",
-  "de8f6632a2302eda": "Zurück unter den Fork-Ursprung verschieben"
+  ]
 }

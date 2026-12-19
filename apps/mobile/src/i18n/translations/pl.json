@@ -791,6 +791,8 @@
   "3b5b5a99c61ce092": "Obudzony",
   "1afc6188772d29dd": "Nie udało się uśpić wątku",
   "feb74aaaa671c005": "Ten czas uśpienia już minął. Wybierz inny czas.",
+  "8a72324e108e2b6b": "Zwiń zagnieżdżone wątki",
+  "b5080319d6cb47c1": "Rozwiń zagnieżdżone wątki",
   "ac0e7f48d9a9bd7e": "Uśpij",
   "b457763e63509c34": ["Wybierz, kiedy uśpić ", ["title"]],
   "ec4f6e28432c3506": "Uśpij do",
@@ -14799,6 +14801,8 @@
   "0d3c18666db35887": ["Działania dla grupy ", ["name"]],
   "f5deed8066f7edd5": "Przenieś do grupy",
   "56b266bf0bdd0a1c": "Dodaj do grupy",
+  "7d7ac887e18608c0": "Przenieś na najwyższy poziom",
+  "de8f6632a2302eda": "Przenieś z powrotem pod wątek źródłowy forka",
   "f5abe37d221769d7": "Nowa grupa…",
   "78b96e6088c4cb45": "Usuń z grupy",
   "e94e473de6830d10": "Grupa",
@@ -15663,10 +15667,6 @@
   "35191466396e93e0": ["+", ["percent"], "% teraz"],
   "eb1790e015a8b351": ["+", ["percent"], "% resetuje się za chwilę"],
   "8e371011c030c973": ["+", ["percent"], "% za ", ["duration"]],
-  "09a9781f13a37267": "Zwiń forki",
-  "b751f8b75eb1403e": "Rozwiń forki",
-  "8a72324e108e2b6b": "Zwiń zagnieżdżone wątki",
-  "b5080319d6cb47c1": "Rozwiń zagnieżdżone wątki",
   "94b50ca3966a6e02": [
     [
       "count",
@@ -15676,7 +15676,5 @@
         "other": [["count"], " zagnieżdżonych wątków ukrytych"]
       }
     ]
-  ],
-  "7d7ac887e18608c0": "Przenieś na najwyższy poziom",
-  "de8f6632a2302eda": "Przenieś z powrotem pod wątek źródłowy forka"
+  ]
 }

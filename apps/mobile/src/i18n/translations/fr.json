@@ -724,6 +724,8 @@
   "3b5b5a99c61ce092": "Réveillé",
   "1afc6188772d29dd": "Impossible de reporter le fil",
   "feb74aaaa671c005": "Cette heure de report est passée. Choisissez-en une autre.",
+  "8a72324e108e2b6b": "Replier les fils imbriqués",
+  "b5080319d6cb47c1": "Déplier les fils imbriqués",
   "ac0e7f48d9a9bd7e": "Reporter",
   "b457763e63509c34": ["Choisir quand reporter ", ["title"]],
   "ec4f6e28432c3506": "Reporter jusqu’à",
@@ -13780,6 +13782,8 @@
   "0d3c18666db35887": ["Actions du groupe ", ["name"]],
   "f5deed8066f7edd5": "Déplacer vers le groupe",
   "56b266bf0bdd0a1c": "Ajouter au groupe",
+  "7d7ac887e18608c0": "Déplacer au niveau supérieur",
+  "de8f6632a2302eda": "Replacer sous le fil d’origine du fork",
   "f5abe37d221769d7": "Nouveau groupe…",
   "78b96e6088c4cb45": "Retirer du groupe",
   "e94e473de6830d10": "Groupe",
@@ -14592,10 +14596,6 @@
   "35191466396e93e0": ["+", ["percent"], " % maintenant"],
   "eb1790e015a8b351": ["+", ["percent"], " % Réinitialisation imminente"],
   "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]],
-  "09a9781f13a37267": "Replier les forks",
-  "b751f8b75eb1403e": "Déplier les forks",
-  "8a72324e108e2b6b": "Replier les fils imbriqués",
-  "b5080319d6cb47c1": "Déplier les fils imbriqués",
   "94b50ca3966a6e02": [
     [
       "count",
@@ -14605,7 +14605,5 @@
         "other": [["count"], " fils imbriqués masqués"]
       }
     ]
-  ],
-  "7d7ac887e18608c0": "Déplacer au niveau supérieur",
-  "de8f6632a2302eda": "Replacer sous le fil d’origine du fork"
+  ]
 }

@@ -708,6 +708,8 @@
   "3b5b5a99c61ce092": "Woke",
   "1afc6188772d29dd": "Could not snooze thread",
   "feb74aaaa671c005": "That snooze time has passed. Choose another time.",
+  "8a72324e108e2b6b": "Collapse nested threads",
+  "b5080319d6cb47c1": "Expand nested threads",
   "ac0e7f48d9a9bd7e": "Snooze",
   "b457763e63509c34": ["Choose when to snooze ", ["title"]],
   "ec4f6e28432c3506": "Snooze until",
@@ -13510,6 +13512,8 @@
   "0d3c18666db35887": ["Group actions for ", ["name"]],
   "f5deed8066f7edd5": "Move to group",
   "56b266bf0bdd0a1c": "Add to group",
+  "7d7ac887e18608c0": "Move to top level",
+  "de8f6632a2302eda": "Move back under fork origin",
   "f5abe37d221769d7": "New group…",
   "78b96e6088c4cb45": "Remove from group",
   "e94e473de6830d10": "Group",
@@ -14310,10 +14314,6 @@
   "35191466396e93e0": ["+", ["percent"], "% now"],
   "eb1790e015a8b351": ["+", ["percent"], "% Resets momentarily"],
   "8e371011c030c973": ["+", ["percent"], "% in ", ["duration"]],
-  "09a9781f13a37267": "Collapse forks",
-  "b751f8b75eb1403e": "Expand forks",
-  "8a72324e108e2b6b": "Collapse nested threads",
-  "b5080319d6cb47c1": "Expand nested threads",
   "94b50ca3966a6e02": [
     [
       "count",
@@ -14323,7 +14323,5 @@
         "other": [["count"], " nested threads hidden"]
       }
     ]
-  ],
-  "7d7ac887e18608c0": "Move to top level",
-  "de8f6632a2302eda": "Move back under fork origin"
+  ]
 }

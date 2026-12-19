@@ -715,6 +715,8 @@
   "3b5b5a99c61ce092": "Väckt",
   "1afc6188772d29dd": "Kunde inte snooza tråden",
   "feb74aaaa671c005": "Den snooze-tiden har passerat. Välj en annan tid.",
+  "8a72324e108e2b6b": "Fäll ihop kapslade trådar",
+  "b5080319d6cb47c1": "Fäll ut kapslade trådar",
   "ac0e7f48d9a9bd7e": "Snooza",
   "b457763e63509c34": ["Välj när ", ["title"], " ska snoozas"],
   "ec4f6e28432c3506": "Snooza till",
@@ -13608,6 +13610,8 @@
   "0d3c18666db35887": ["Gruppåtgärder för ", ["name"]],
   "f5deed8066f7edd5": "Flytta till grupp",
   "56b266bf0bdd0a1c": "Lägg till i grupp",
+  "7d7ac887e18608c0": "Flytta till översta nivån",
+  "de8f6632a2302eda": "Flytta tillbaka under forkens ursprung",
   "f5abe37d221769d7": "Ny grupp…",
   "78b96e6088c4cb45": "Ta bort från grupp",
   "e94e473de6830d10": "Grupp",
@@ -14396,10 +14400,6 @@
   "35191466396e93e0": ["+", ["percent"], " % nu"],
   "eb1790e015a8b351": ["+", ["percent"], " % Återställs strax"],
   "8e371011c030c973": ["+", ["percent"], " % om ", ["duration"]],
-  "09a9781f13a37267": "Fäll ihop forkar",
-  "b751f8b75eb1403e": "Fäll ut forkar",
-  "8a72324e108e2b6b": "Fäll ihop nästlade trådar",
-  "b5080319d6cb47c1": "Fäll ut nästlade trådar",
   "94b50ca3966a6e02": [
     [
       "count",
@@ -14409,7 +14409,5 @@
         "other": [["count"], " nästlade trådar dolda"]
       }
     ]
-  ],
-  "7d7ac887e18608c0": "Flytta till översta nivån",
-  "de8f6632a2302eda": "Flytta tillbaka under forkens ursprung"
+  ]
 }

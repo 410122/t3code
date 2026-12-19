@@ -982,6 +982,19 @@ function ChatsContent() {
       unloadedSettledCount,
     ],
   );
+  const listView: Actions.ThreadListView = {
+    environmentId: environmentFilter === "all" ? null : environmentFilter,
+    projectRefs,
+    workingShelfEnabled,
+    projectFolders,
+    inbox,
+  };
+  const listViewRef = useRef(listView);
+  useLayoutEffect(() => {
+    listViewRef.current = listView;
+  });
+  // Stable, so a changed list does not re-render every row for a menu that is not open.
+  const readListView = useCallback(() => listViewRef.current, []);
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
     layout.listedSettledThreads,
@@ -1208,7 +1221,7 @@ function ChatsContent() {
           listEnvironments.autoSettleOptOutEnvironmentIds.has(environmentId),
         titleRegenerationSupported:
           listEnvironments.titleRegenerationEnvironmentIds.has(environmentId),
-        // A fork moves with its parent's group, never on its own.
+        // A nested thread moves with the group it is listed in, never on its own.
         reorderSupported:
           (item.item.nesting?.depth ?? 0) === 0 &&
           (pinned
@@ -1224,6 +1237,7 @@ function ChatsContent() {
         rowLayout: threadRowLayout,
         selected: selectedThreadKey === `${environmentId}:${thread.id}`,
         dismissReveal,
+        readListView,
         selectionMode,
         multiSelected: selectedThreadKeys?.has(`${environmentId}:${thread.id}`) ?? false,
         onStartMultiSelect: startMultiSelect,
@@ -1253,6 +1267,7 @@ function ChatsContent() {
       preferences.threadSwipes,
       selectedThreadKey,
       dismissReveal,
+      readListView,
       selectionMode,
       selectedThreadKeys,
       startMultiSelect,
