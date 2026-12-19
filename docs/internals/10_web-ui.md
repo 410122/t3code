@@ -62,8 +62,9 @@ between the keys of its new neighbours in the rendered order
 ([`planSidebarThreadDrop`](../../apps/web/src/components/Sidebar.logic.ts)). When those neighbours'
 keys are out of order, `planPinnedReorder` falls back to re-keying every row, so threads the user
 never dragged get new keys and the change persists. Keep the rendered order of these sections equal
-to their order-key sort, and route any regrouping (such as nesting forks under their parent) through
-the drop plan rather than only the render. Project folders list Active filtered to one project, so
+to their order-key sort, and route any regrouping (such as nesting threads under a display parent)
+through the drop plan rather than only the render. A nested thread's key orders it among its siblings
+only, so a drop compares keys within one display parent. Project folders list Active filtered to one project, so
 their neighbours at a folder edge are out of key order; a folder drop is first placed beside its
 folder neighbour in the whole Active order
 ([`resolveSidebarFolderDropTarget`](../../apps/web/src/components/Sidebar.logic.ts)).

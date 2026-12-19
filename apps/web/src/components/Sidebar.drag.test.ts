@@ -13,6 +13,7 @@ import {
   sidebarMarkerId,
   type SidebarListItem,
   type SidebarListMarker,
+  type SidebarNesting,
   type SidebarSection,
 } from "./Sidebar.logic";
 
@@ -25,6 +26,11 @@ const marker = (marker: SidebarListMarker): SidebarListItem => ({ kind: "marker"
 const pinnedHeader = marker("pinned-header");
 const divider = marker("pinned-divider");
 const settledHeader = marker("settled-header");
+const nestingOf = (parents: Readonly<Record<string, string>>): SidebarNesting => ({
+  parents: new Map(Object.entries(parents)),
+  displayParentOf: (key) => parents[key] ?? null,
+  canNest: () => true,
+});
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 
 function layout(
@@ -297,7 +303,7 @@ describe("sidebar drag projection", () => {
     thread("s1", "settled"),
   ];
 
-  it("shows a dragged parent's forks under its slot", () => {
+  it("shows the threads nested below a dragged one under its slot", () => {
     const items = [
       pinnedHeader,
       thread("p", "pinned"),
@@ -309,13 +315,43 @@ describe("sidebar drag projection", () => {
       thread("s1", "settled"),
     ];
     const result = preview(
-      { items, settledOrder: [], settledExpanded: true, forkKeys: new Set(["f"]) },
+      { items, settledOrder: [], settledExpanded: true, nesting: nestingOf({ f: "p" }) },
       "p",
       "q",
     );
     expect(result.get("q")?.y).toBe(-166);
     expect(result.get("f")?.y).toBe(83);
     expect(result.get("a1")).toEqual(stationary);
+  });
+
+  it("opens the slot where a nested thread lands, and moves only the threads below it", () => {
+    const items = [
+      pinnedHeader,
+      divider,
+      ...["a", "p", "f", "c", "g"].map((key) => thread(key, "active")),
+      settledHeader,
+    ];
+    const nesting = nestingOf({ f: "p", c: "f", g: "p" });
+    const result = preview({ items, settledOrder: [], settledExpanded: true, nesting }, "f", "a");
+    const offsets = (keys: string[]) => keys.map((key) => result.get(key)?.y);
+    // "f" and its thread "c" go above "a". The sibling "g" stays with "p".
+    expect(offsets(["a", "p", "c", "g"])).toEqual([166, 166, -166, 0]);
+  });
+
+  it("opens the slot under the listed display parent of a thread from another section", () => {
+    const items = [
+      pinnedHeader,
+      divider,
+      ...["p", "g", "a", "b"].map((key) => thread(key, "active")),
+      settledHeader,
+      thread("f", "settled"),
+    ];
+    const nesting = {
+      ...nestingOf({ g: "p" }),
+      displayParentOf: (key: string) => (key === "f" || key === "g" ? "p" : null),
+    };
+    const result = preview({ items, settledOrder: [], settledExpanded: true, nesting }, "f", "b");
+    expect(["p", "g", "a", "b"].map((key) => result.get(key)?.y)).toEqual([0, 0, 83, 83]);
   });
 
   it("keeps the pinned header above the gap when a lower pin moves to the top", () => {

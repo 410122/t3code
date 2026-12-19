@@ -24,6 +24,7 @@ import {
   resolveSidebarFolderDropTarget,
   sidebarMarkerId,
   planSidebarGroupMove,
+  planSidebarOrderRestore,
   planSidebarThreadDrop,
   applySidebarThreadDrop,
   resolveSidebarReorderableThreadKeys,
@@ -31,6 +32,7 @@ import {
   shouldNavigateAfterThreadPark,
   type SidebarListItem,
   type SidebarListMarker,
+  type SidebarNesting,
   type SidebarSection,
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
@@ -47,6 +49,7 @@ import {
   adjacentGroupMembers,
   placePinnedGroups,
 } from "@t3tools/client-runtime/state/thread-groups";
+import { nestThreadListSection } from "@t3tools/client-runtime/state/thread-nesting";
 import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
 
 import { DEFAULT_INTERACTION_MODE, DEFAULT_RUNTIME_MODE, type Thread } from "../types";
@@ -593,6 +596,18 @@ describe("Working shelf (beta)", () => {
       row("s1", "settled"),
     ];
 
+    /** Threads by the thread each asks to list under. An old server saves no other choice. */
+    const savedNesting = (
+      displayParents: Readonly<Record<string, string | null>>,
+      canNest: SidebarNesting["canNest"] = () => false,
+    ): SidebarNesting => ({
+      parents: new Map(
+        Object.entries(displayParents).flatMap(([key, parent]) => (parent ? [[key, parent]] : [])),
+      ),
+      displayParentOf: (key) => displayParents[key] ?? null,
+      canNest,
+    });
+
     it("never drops into the Working shelf, and keeps it out of the inbox order", () => {
       expect(resolveSidebarDropTarget(items, "a1", "w1")).toBeNull();
       expect(resolveSidebarDropTarget(items, "p1", "a2")).toMatchObject({
@@ -605,7 +620,7 @@ describe("Working shelf (beta)", () => {
 
     describe("fork groups in manually ordered sections", () => {
       // "f" and "g" are forks listed under "p" and "q".
-      const forkKeys = new Set(["f", "g"]);
+      const nesting = savedNesting({ f: "p", g: "q" });
       const grouped: readonly SidebarListItem[] = [
         marker("pinned-header"),
         row("p", "pinned"),
@@ -619,7 +634,7 @@ describe("Working shelf (beta)", () => {
       ];
 
       it("moves a parent together with its forks", () => {
-        expect(resolveSidebarDropTarget(grouped, "p", "r", forkKeys)?.pinnedOrder).toEqual([
+        expect(resolveSidebarDropTarget(grouped, "p", "r", nesting)?.pinnedOrder).toEqual([
           "q",
           "g",
           "r",
@@ -629,14 +644,14 @@ describe("Working shelf (beta)", () => {
       });
 
       it("never drops a parent inside another group", () => {
-        expect(resolveSidebarDropTarget(grouped, "p", "q", forkKeys)?.pinnedOrder).toEqual([
+        expect(resolveSidebarDropTarget(grouped, "p", "q", nesting)?.pinnedOrder).toEqual([
           "q",
           "g",
           "p",
           "f",
           "r",
         ]);
-        expect(resolveSidebarDropTarget(grouped, "a", "g", forkKeys)?.pinnedOrder).toEqual([
+        expect(resolveSidebarDropTarget(grouped, "a", "g", nesting)?.pinnedOrder).toEqual([
           "p",
           "f",
           "q",
@@ -651,7 +666,12 @@ describe("Working shelf (beta)", () => {
         const plan = planSidebarThreadDrop({
           activeKey: "p",
           activeSection: "pinned",
-          target: { section: "pinned", pinnedOrder: ["q", "p", "f"], activeOrder: [] },
+          target: {
+            section: "pinned",
+            pinnedOrder: ["q", "p", "f"],
+            activeOrder: [],
+            siblings: ["q", "p"],
+          },
           pinnedOrder: ["p", "f", "q"],
           pinnedKeysById: new Map([
             ["p", "m"],
@@ -661,7 +681,6 @@ describe("Working shelf (beta)", () => {
           reorderableKeys: new Set(["p", "f", "q"]),
           activeOrder: [],
           activeKeysById: new Map(),
-          forkKeys: new Set(["f"]),
         });
         expect(plan.kind).toBe("reorder-pinned");
         const assignments = plan.kind === "reorder-pinned" ? plan.assignments : [];
@@ -687,14 +706,316 @@ describe("Working shelf (beta)", () => {
           row("b", "active"),
           marker("settled-header"),
         ];
-        expect(resolveSidebarDropTarget(items, "p", "q", forkKeys)).toMatchObject({
+        expect(resolveSidebarDropTarget(items, "p", "q", nesting)).toMatchObject({
           group: "G",
           activeOrder: ["q", "p", "f", "a", "b"],
         });
-        expect(resolveSidebarDropTarget(items, "p", "b", forkKeys)).toMatchObject({
+        expect(resolveSidebarDropTarget(items, "p", "b", nesting)).toMatchObject({
           group: null,
           activeOrder: ["f", "q", "a", "b", "p"],
         });
+      });
+    });
+
+    describe("display parents", () => {
+      const id = (key: string) => ThreadId.make(key);
+      interface Row {
+        readonly key: string;
+        readonly section: SidebarSection;
+        readonly under: string | null;
+        readonly environmentId: EnvironmentId;
+        readonly hidden: boolean;
+      }
+      /** "P" is a top-level thread and ">F" a thread one level in. "(F)" draws no row. */
+      const listOf = (active: string, pinned = "", settled = ""): Row[] =>
+        (["pinned", "active", "settled"] as const).flatMap((section, index) => {
+          const path: string[] = [];
+          return [pinned, active, settled][index]!.split(" ").flatMap((entry) => {
+            if (!entry) return [];
+            const key = entry.replace(/[>()@]/g, "");
+            path.length = entry.split(">").length - 1;
+            const under = path.at(-1) ?? null;
+            path.push(key);
+            return [
+              {
+                key,
+                section,
+                under,
+                environmentId: entry.includes("@")
+                  ? EnvironmentId.make("remote")
+                  : localEnvironmentId,
+                hidden: entry.includes("("),
+              },
+            ];
+          });
+        });
+
+      /**
+       * Drops `drag` on `over` and saves the plan. The section must then list what the drop
+       * previewed, with each thread at the previewed level.
+       */
+      const drop = (
+        rows: readonly Row[],
+        drag: string,
+        over: string,
+        options: {
+          readonly saved?: Readonly<Record<string, string | null>>;
+          readonly keys?: Readonly<Record<string, string | null>>;
+          readonly supported?: boolean;
+        } = {},
+      ) => {
+        const byKey = new Map(rows.map((entry) => [entry.key, entry]));
+        const under = {
+          ...Object.fromEntries(rows.map((e) => [e.key, e.under])),
+          ...options.saved,
+        };
+        const nesting: SidebarNesting = {
+          parents: new Map(rows.flatMap((e) => (e.under === null ? [] : [[e.key, e.under]]))),
+          displayParentOf: (key) => under[key] ?? null,
+          canNest: (key, parent) => {
+            if (options.supported === false) return false;
+            for (let at: string | null = parent; at !== null; at = under[at] ?? null) {
+              if (at === key) return false;
+            }
+            return byKey.get(key)!.environmentId === byKey.get(parent)!.environmentId;
+          },
+        };
+        const itemsOf = (section: SidebarSection) =>
+          rows
+            .filter((entry) => entry.section === section)
+            .map((entry): SidebarListItem => ({
+              kind: "thread",
+              key: entry.key,
+              section,
+              ...(entry.hidden ? { hidden: true } : {}),
+            }));
+        const items = [
+          marker("pinned-header"),
+          ...itemsOf("pinned"),
+          marker("pinned-divider"),
+          marker("active-placeholder"),
+          ...itemsOf("active"),
+          marker("settled-header"),
+          ...itemsOf("settled"),
+        ];
+        const target = resolveSidebarDropTarget(items, drag, over, nesting);
+        if (target === null) return null;
+        const keys = new Map(
+          rows.map((entry, index) => [
+            entry.key,
+            options.keys?.[entry.key] !== undefined
+              ? options.keys[entry.key]!
+              : `${String.fromCharCode(98 + index)}n`,
+          ]),
+        );
+        const orderOf = (section: SidebarSection) =>
+          rows.filter((entry) => entry.section === section).map((entry) => entry.key);
+        const plan = planSidebarThreadDrop({
+          activeKey: drag,
+          activeSection: byKey.get(drag)!.section,
+          target,
+          pinnedOrder: orderOf("pinned"),
+          pinnedKeysById: keys,
+          reorderableKeys: new Set(byKey.keys()),
+          activeOrder: orderOf("active"),
+          activeKeysById: keys,
+        });
+        const assignments =
+          plan.kind === "move-active" || plan.kind === "reorder-pinned"
+            ? plan.assignments
+            : plan.kind === "pin"
+              ? [{ id: drag, orderKey: plan.orderKey! }, ...plan.extraAssignments]
+              : [];
+        for (const { id, orderKey } of assignments) keys.set(id, orderKey);
+        if (target.savesParent) under[drag] = target.parent;
+        const saved = nestThreadListSection(
+          sortPinnedThreadsByOrderKey(
+            [...byKey.values()]
+              .filter(
+                ({ key, section }) => (key === drag ? target.section : section) === target.section,
+              )
+              .map(({ key, environmentId }) => ({
+                id: id(key),
+                environmentId,
+                createdAt: "2026-03-09T00:00:00.000Z",
+                pinOrderKey: keys.get(key) ?? null,
+                group: null,
+                lineage: {
+                  parentThreadId: null,
+                  relationshipToParent: null,
+                  rootThreadId: id(key),
+                },
+                displayParent: under[key]
+                  ? { type: "thread" as const, threadId: id(under[key]) }
+                  : null,
+              })),
+          ),
+          { ordering: "manual" },
+        );
+        if (target.section !== "settled") {
+          expect(saved.map(({ thread }) => thread.id)).toEqual(target.rows);
+          expect(saved.find(({ thread }) => thread.id === drag)?.depth).toBe(target.level);
+        }
+        return {
+          list: saved.map(({ thread, depth }) => ">".repeat(depth) + thread.id).join(" "),
+          wrote: assignments.map(({ id }) => id),
+          saves: target.savesParent ? target.parent : undefined,
+        };
+      };
+
+      it.each([
+        { name: "above its parent", list: "A P >F >G B", over: "P", to: "A F P >G B", saves: null },
+        {
+          name: "between unrelated threads",
+          list: "P >F A B",
+          over: "A",
+          to: "P A F B",
+          saves: null,
+        },
+        { name: "first among its siblings", list: "P >E >F B", over: "E", to: "P >F >E B" },
+        { name: "last among its siblings", list: "P >F >E B", over: "E", to: "P >E >F B" },
+        {
+          name: "in the middle of another list",
+          list: "P >F Y >X >Z",
+          over: "X",
+          to: "P Y >X >F >Z",
+          saves: "Y",
+        },
+        {
+          name: "in the middle of a deeper list",
+          list: "P >F Y >X >>Z",
+          over: "X",
+          to: "P Y >X >>F >>Z",
+          saves: "X",
+        },
+        {
+          name: "after another list",
+          list: "P >F Y >X B",
+          over: "X",
+          to: "P Y >X F B",
+          saves: null,
+        },
+        {
+          name: "below a thread that hides its list",
+          list: "P >F Y >(X) B",
+          over: "Y",
+          to: "P Y >X F B",
+          saves: null,
+        },
+      ])("a fork dropped $name", ({ list, over, to, saves }) => {
+        expect(drop(listOf(list), "F", over)).toEqual({ list: to, wrote: ["F"], saves });
+      });
+
+      it("keeps a thread that is not a fork at the top level outside nested lists", () => {
+        expect(drop(listOf("A B P >E"), "A", "B")).toMatchObject({ list: "B A P >E" });
+        expect(drop(listOf("A P >E B"), "A", "E")).toEqual({
+          list: "P >E A B",
+          wrote: ["A"],
+          saves: undefined,
+        });
+      });
+
+      it("carries every descendant and changes only the dragged thread's display parent", () => {
+        // The list indents three levels at most, so D4 shows at the level of D3.
+        expect(drop(listOf("A P >F >>D2 >>>D3 >>>>D4 >G"), "F", "A")).toEqual({
+          list: "F >D2 >>D3 >>>D4 A P >G",
+          wrote: ["F"],
+          saves: null,
+        });
+        expect(drop(listOf("P >F >>(H) >>>(I) A B"), "F", "A")?.list).toBe("P A F >H >>I B");
+      });
+
+      it("never nests a thread under itself, its descendants, or another machine's thread", () => {
+        expect(drop(listOf("P >F >>C >>D"), "F", "C")).toEqual({
+          list: "P >F >>C >>D",
+          wrote: [],
+          saves: undefined,
+        });
+        // P is pinned, so its fork F lists flat in Active with a list of its own.
+        const rows = listOf("F >X >Z B", "P");
+        expect(drop(rows, "P", "Z", { saved: { F: "P" } })).toEqual({
+          list: "P >F >>X >>Z B",
+          wrote: ["P"],
+          saves: undefined,
+        });
+        expect(drop(listOf("F Y@ >X@ >Z@ B"), "F", "X")).toEqual({
+          list: "Y >X >Z F B",
+          wrote: ["F"],
+          saves: undefined,
+        });
+      });
+
+      it("keeps the saved choice in another section unless the drop is inside a nested list", () => {
+        expect(drop(listOf("P >F", "A B"), "F", "B")).toMatchObject({
+          list: "A F B",
+          saves: undefined,
+        });
+        expect(drop(listOf("P >F", "A >B >C"), "F", "C")).toMatchObject({
+          list: "A >B >F >C",
+          saves: "A",
+        });
+        expect(
+          drop(listOf("A >P >>G >>H B", "", "F"), "F", "H", { saved: { F: "P" } }),
+        ).toMatchObject({ list: "A >P >>G >>F >>H B", saves: undefined });
+        // Its display parent lists in Active, so the thread lists there again, not at the slot.
+        const settled = (over: string) =>
+          drop(listOf("A P >G B C", "", "F"), "F", over, { saved: { F: "P" } });
+        expect(settled("C")).toMatchObject({ list: "A P >G >F B C", saves: undefined });
+        expect(settled("A")).toMatchObject({ list: "A P >F >G B C", saves: undefined });
+      });
+
+      it("keeps a saved choice that the section does not list", () => {
+        const rows = listOf("A F B", "P");
+        expect(drop(rows, "F", "A", { saved: { F: "P" } })).toMatchObject({
+          list: "F A B",
+          saves: undefined,
+        });
+      });
+
+      it("drops past other nested lists when the server cannot save a display parent", () => {
+        expect(drop(listOf("A Y >X >Z B"), "A", "X", { supported: false })).toEqual({
+          list: "Y >X >Z A B",
+          wrote: ["A"],
+          saves: undefined,
+        });
+      });
+
+      it("puts the order back after some of its keys saved", () => {
+        // Pinned threads with no key list last, newest first.
+        const pins = ["a", "b", "c", "d"].map((key, index) => ({
+          id: key,
+          createdAt: `2026-03-09T0${9 - index}:00:00.000Z`,
+          pinOrderKey: index === 0 ? "m" : null,
+        }));
+        const keysById = new Map(pins.map((pin) => [pin.id, pin.pinOrderKey]));
+        const order = pins.map((pin) => pin.id);
+        const plan = planSidebarThreadDrop({
+          activeKey: "d",
+          activeSection: "pinned",
+          target: { section: "pinned", pinnedOrder: ["a", "b", "d", "c"], activeOrder: [] },
+          pinnedOrder: order,
+          pinnedKeysById: keysById,
+          reorderableKeys: new Set(order),
+          activeOrder: [],
+          activeKeysById: new Map(),
+        });
+        const assignments = plan.kind === "reorder-pinned" ? plan.assignments : [];
+        expect(assignments.length).toBeGreaterThan(1);
+        for (let saved = 0; saved <= assignments.length; saved += 1) {
+          const written = assignments.slice(0, saved);
+          const keys = new Map(keysById);
+          for (const { id, orderKey } of written) keys.set(id, orderKey);
+          for (const { id, orderKey } of planSidebarOrderRestore({
+            order,
+            keysById,
+            written: new Set(written.map(({ id }) => id)),
+          }))
+            keys.set(id, orderKey);
+          const listed = sortPinnedThreadsByOrderKey(
+            pins.map((pin) => ({ ...pin, pinOrderKey: keys.get(pin.id) ?? null })),
+          );
+          expect(listed.map((pin) => pin.id)).toEqual(order);
+        }
       });
     });
 
@@ -780,6 +1101,38 @@ describe("Working shelf (beta)", () => {
           true,
         );
         expect(listed.map(({ key }) => key)).toEqual(target.activeOrder);
+      });
+
+      it("nests within a group without moving the group", () => {
+        const list = [
+          marker("pinned-divider"),
+          heading("G"),
+          ...["g1", "g2", "g3"].map((key) => member(key, "G")),
+          row("a", "active"),
+        ];
+        const nesting = savedNesting({ g2: "g1" }, () => true);
+        const activeKeysById = new Map([
+          ["g1", "d"],
+          ["g2", "f"],
+          ["g3", "h"],
+          ["a", "t"],
+        ]);
+        const target = resolveSidebarDropTarget(list, "g3", "g2", nesting)!;
+        expect(target).toMatchObject({ group: "G", parent: "g1", level: 1, savesParent: true });
+        const plan = planSidebarThreadDrop({
+          activeKey: "g3",
+          activeSection: "active",
+          target,
+          pinnedOrder: [],
+          activeOrder: ["g1", "g2", "g3", "a"],
+          pinnedKeysById: new Map(),
+          activeKeysById,
+          reorderableKeys: new Set(activeKeysById.keys()),
+        });
+        const [write, ...others] = plan.kind === "move-active" ? plan.assignments : [];
+        expect(others).toEqual([]);
+        // Before its sibling, and after the thread that holds the group's place.
+        expect("d" < write!.orderKey && write!.orderKey < "f").toBe(true);
       });
 
       it("drops at the visible edges of a collapsed group that shows only the open thread", () => {

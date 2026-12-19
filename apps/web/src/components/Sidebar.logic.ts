@@ -232,7 +232,7 @@ export type SidebarListItem =
       readonly section: SidebarSection;
       /** The thread group this row lists under. */
       readonly group?: string;
-      /** A member of a collapsed group. It keeps its place in the order and draws no row. */
+      /** In a collapsed group or under a collapsed thread. It keeps its place and draws no row. */
       readonly hidden?: true;
     }
   | {
@@ -262,6 +262,49 @@ function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number):
   return section;
 }
 
+/** Which threads list under which, by thread key. */
+export interface SidebarNesting {
+  /** The thread each indented thread lists under, hidden rows included. */
+  readonly parents: ReadonlyMap<string, string>;
+  /** The thread that a thread asks to list under, whether or not its section lists that thread. */
+  readonly displayParentOf: (key: string) => string | null;
+  /** Whether `key` can be saved under `parent`: never on an older server or another machine, nor in a cycle. */
+  readonly canNest: (key: string, parent: string) => boolean;
+}
+
+const FLAT: SidebarNesting = {
+  parents: new Map(),
+  displayParentOf: () => null,
+  canNest: () => false,
+};
+
+/** The keys a thread lists under, from the top level down. */
+function sidebarAncestors(parents: SidebarNesting["parents"], key: string): string[] {
+  const ancestors: string[] = [];
+  for (let at = parents.get(key); at !== undefined; at = parents.get(at)) ancestors.unshift(at);
+  return ancestors;
+}
+
+/** How many levels a thread is indented by. The list draws at most three. */
+export const sidebarNestingLevel = (parents: SidebarNesting["parents"], key: string) =>
+  sidebarAncestors(parents, key).length;
+
+export const isNestedUnder = (parents: SidebarNesting["parents"], key: string, ancestor: string) =>
+  sidebarAncestors(parents, key).includes(ancestor);
+
+/** The levels a slot allows, from `min` up to the end of `parents`. */
+interface SidebarSlotLevels {
+  /** The thread each level lists under. The index is the level, and level 0 has none. */
+  readonly parents: readonly (string | null)[];
+  readonly min: number;
+}
+
+/** Keeps the current display parent where the slot allows it, else takes the shallowest level. */
+function pickSlotLevel({ parents, min }: SidebarSlotLevels, current: string | null): number {
+  const kept = parents.indexOf(current);
+  return kept >= min ? kept : min;
+}
+
 type SidebarDropTarget = {
   readonly section: "pinned" | "active" | "settled";
   readonly pinnedOrder: readonly string[];
@@ -275,53 +318,68 @@ type SidebarDropTarget = {
    * group: a group takes the place of its first member, so the rows next to the drop are not
    * always the bounds.
    */
-  readonly bounds?: { readonly before: string | null; readonly after: string | null };
+  readonly bounds?: {
+    readonly before: string | null;
+    readonly after: string | null;
+    /** The display parent of a group member with no sibling above it. See `orderKeysWithin`. */
+    readonly under?: string;
+  };
   /** The member that becomes first in the dragged thread's group once the thread moves. */
   readonly heir?: string;
   /** The members that list above the dropped thread in the group it ends in, in order. */
   readonly above?: readonly string[];
-  /** The forks listed under the dragged thread move with it. */
-  readonly carriesForks?: true;
-  /** The row keeps its place and its group, so the drop changes nothing. */
+  /** The thread the dropped thread lists under. Null at the top level. */
+  readonly parent: string | null;
+  /** How deep the dropped thread lists. Threads it carries keep their level below it. */
+  readonly level: number;
+  /** The thread does not list under `parent` by itself, so the drop saves that choice. */
+  readonly savesParent?: true;
+  /** The threads that list at the same level under `parent`, with the dropped one, in order. */
+  readonly siblings: readonly string[];
+  /** The threads that list below the dropped one, which move with it. */
+  readonly carries?: ReadonlySet<string>;
+  /** The row keeps its place, group and level, so the drop changes nothing. */
   readonly stays?: true;
 };
 
 const inGroup = (item: SidebarListItem | undefined, group: string) =>
   item?.kind === "thread" && item.group === group;
-const hiddenIn = (item: SidebarListItem | undefined, group: string) =>
-  item?.kind === "thread" && item.group === group && item.hidden === true;
+const inSameGroup = (item: SidebarListItem | undefined, other: SidebarListItem) =>
+  item?.kind === "thread" && other.kind === "thread" && item.group === other.group;
+const isHidden = (item: SidebarListItem | undefined) =>
+  item?.kind === "thread" && item.hidden === true;
 
 /**
  * Where a drag over `overId` puts the dragged row, joining or leaving a thread group by its place.
  * In Active, groups list above ungrouped threads, so a drop across that line returns null.
- * A parent carries its listed `forkKeys` rows while it keeps its section and group.
+ * A thread carries the threads nested below it while it keeps its section and group.
  */
 export function resolveSidebarDropTarget(
   items: readonly SidebarListItem[],
   activeKey: string,
   overId: string,
-  forkKeys?: ReadonlySet<string>,
+  nesting: SidebarNesting = FLAT,
 ): SidebarDropTarget | null {
   const active = items.find((item) => sidebarListItemId(item) === activeKey);
   const own = active === undefined || active.kind === "marker" ? null : (active.group ?? null);
-  const carrying = resolveDropTargetOf(items, activeKey, overId, forkKeys, true);
+  const carrying = resolveDropTargetOf(items, activeKey, overId, nesting, true);
   if (
     carrying !== null &&
-    carrying.carriesForks === true &&
+    carrying.carries !== undefined &&
     active?.kind === "thread" &&
     carrying.section === active.section &&
     carrying.group === own
   ) {
     return carrying;
   }
-  return resolveDropTargetOf(items, activeKey, overId, forkKeys, false);
+  return resolveDropTargetOf(items, activeKey, overId, nesting, false);
 }
 
 function resolveDropTargetOf(
   items: readonly SidebarListItem[],
   activeKey: string,
   overId: string,
-  forkKeys: ReadonlySet<string> | undefined,
+  nesting: SidebarNesting,
   carry: boolean,
 ): SidebarDropTarget | null {
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === activeKey);
@@ -329,20 +387,28 @@ function resolveDropTargetOf(
   const active = items[activeIndex];
   const over = items[overIndex];
   if (!active || !over || active.kind === "marker") return null;
-  const isFork = (item: SidebarListItem | undefined) =>
-    item?.kind === "thread" && forkKeys?.has(item.key) === true;
-  const ownForks = new Set<SidebarListItem>();
-  if (active.kind === "thread") {
-    for (let index = activeIndex + 1; isFork(items[index]); index += 1) ownForks.add(items[index]!);
+  const nested = new Set<string>();
+  for (const item of items.slice(activeIndex + 1)) {
+    if (item.kind !== "thread" || !isNestedUnder(nesting.parents, item.key, active.key)) break;
+    nested.add(item.key);
   }
+  // Threads left behind lose their display parent here, so they list at the top level.
+  const parents =
+    carry || nested.size === 0
+      ? nesting.parents
+      : new Map([...nesting.parents].filter(([, parent]) => parent !== active.key));
+  const parentOf = (item: SidebarListItem | undefined) =>
+    item?.kind === "thread" ? (parents.get(item.key) ?? null) : null;
+  const levelOf = (item: SidebarListItem | undefined) =>
+    item?.kind === "thread" ? sidebarNestingLevel(parents, item.key) : 0;
   let end = activeIndex + 1;
   if (active.kind === "group") {
     while (inGroup(items[end], active.group)) end += 1;
   } else if (carry) {
-    end += ownForks.size;
+    end += nested.size;
   }
-  const block = items.slice(activeIndex, end);
-  const rest = [...items.slice(0, activeIndex), ...items.slice(end)];
+  let block = items.slice(activeIndex, end);
+  let rest = [...items.slice(0, activeIndex), ...items.slice(end)];
   const down = overIndex > activeIndex;
   let at = down ? Math.max(activeIndex, overIndex - block.length + 1) : overIndex;
   const prior = rest[at - 1];
@@ -358,15 +424,102 @@ function resolveDropTargetOf(
   } else if (over.kind === "group" && !down) {
     // A collapsed heading takes the drop, whichever member the open thread leaves visible.
     if (over.collapsed || !inGroup(items[overIndex + 1], over.group)) at += 1;
-  } else if (down && over.kind === "thread" && over.group !== undefined) {
-    // Below a collapsed group's visible row, the drop lands past the rows it hides.
-    while (hiddenIn(rest[at], over.group)) at += 1;
+  } else if (down && over.kind === "thread") {
+    // Below a visible row, the drop lands past the rows it hides.
+    while (isHidden(rest[at]) && inSameGroup(rest[at], over)) at += 1;
   }
-  while (isFork(rest[at]) && !ownForks.has(rest[at]!)) at += 1;
-  const moved = [...rest.slice(0, at), ...block, ...rest.slice(at)];
-  const section = sectionAtSidebarSlot(moved, at);
+  const own = active.group ?? null;
+  const groupAt = (index: number) => {
+    const before = rest[index - 1];
+    if (active.kind === "group" || overIndex === activeIndex) return own;
+    if (sectionAtSidebarSlot(rest, index) === "settled") return own;
+    if (before?.kind === "group") return before.group;
+    return before?.kind === "thread" &&
+      before.group !== undefined &&
+      (inGroup(rest[index], before.group) || before.group === own)
+      ? before.group
+      : null;
+  };
+  // A thread that comes back from Snoozed or Settled keeps its group wherever it lands.
+  const staysInGroup = active.section === "snoozed" || active.section === "settled";
+  const levelsAt = (index: number): SidebarSlotLevels => {
+    const above = rest[index - 1];
+    const below = rest[index];
+    const landsIn = staysInGroup ? own : groupAt(index);
+    const chain =
+      above?.kind === "thread" && (above.group ?? null) === landsIn
+        ? [...sidebarAncestors(parents, above.key), above.key]
+        : [];
+    const usable = chain.findIndex(
+      (key) =>
+        !nesting.canNest(active.key, key) ||
+        rest.some((item) => isHidden(item) && sidebarListItemId(item) === key),
+    );
+    return {
+      parents: [null, ...(usable === -1 ? chain : chain.slice(0, usable))],
+      min: levelOf(below),
+    };
+  };
+  const section = sectionAtSidebarSlot(rest, at);
   if (section === "working" || section === "snoozed") return null;
   if (active.kind === "group" && (section !== active.section || section === "settled")) return null;
+  let parent = parentOf(active);
+  let level = levelOf(active);
+  let group = groupAt(at);
+  let savesParent = false;
+  if (active.kind === "thread" && overIndex !== activeIndex) {
+    let levels = levelsAt(at);
+    // With no level to offer in this nested list, the slot is the one after it.
+    while (section !== "settled" && levels.min >= levels.parents.length) levels = levelsAt(++at);
+    group = groupAt(at);
+    const landsIn = staysInGroup ? own : group;
+    // The display parent the thread lists under here when the drop saves no other choice.
+    const ownParent = nesting.displayParentOf(active.key);
+    const home = rest.findIndex(
+      (item) =>
+        item.kind === "thread" &&
+        item.key === ownParent &&
+        item.section === section &&
+        (item.group ?? null) === landsIn,
+    );
+    const listedUnder = home === -1 ? null : ownParent;
+    if (section !== active.section && (section === "settled" || levels.min === 0)) {
+      // Another section keeps the saved choice. With its display parent there, the thread lists
+      // under it, at the end of that list nearest to the slot.
+      parent = listedUnder;
+      level = home === -1 ? 0 : levelOf(rest[home]) + 1;
+      if (parent !== null && !levels.parents.includes(parent)) {
+        let last = home + 1;
+        while (rest[last] && isNestedUnder(parents, sidebarListItemId(rest[last]!), parent))
+          last += 1;
+        at = at <= home ? home + 1 : last;
+        group = landsIn;
+      }
+    } else {
+      level = pickSlotLevel(levels, listedUnder);
+      parent = levels.parents[level]!;
+      savesParent = parent !== listedUnder;
+    }
+  }
+  const carries = carry ? nested : new Set<string>();
+  if (active.kind === "thread" && section !== active.section) {
+    // Threads the new section lists flat for want of this one list under it again.
+    const landsIn = staysInGroup ? own : group;
+    const returning = rest.filter(
+      (item) =>
+        item.kind === "thread" &&
+        item.section === section &&
+        (item.group ?? null) === landsIn &&
+        nesting.displayParentOf(sidebarAncestors(parents, item.key)[0] ?? item.key) === active.key,
+    );
+    if (returning.length > 0) {
+      at = rest.slice(0, at).filter((item) => !returning.includes(item)).length;
+      rest = rest.filter((item) => !returning.includes(item));
+      block = [...block, ...returning];
+      for (const item of returning) carries.add(sidebarListItemId(item));
+    }
+  }
+  const moved = [...rest.slice(0, at), ...block, ...rest.slice(at)];
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
   const pinnedRows: string[] = [];
@@ -390,18 +543,6 @@ function resolveDropTargetOf(
     else if (currentSection === section) listsGroup = true;
   }
   const before = moved[at - 1];
-  const after = moved[at + block.length];
-  const own = active.kind === "group" ? active.group : (active.group ?? null);
-  const group =
-    active.kind === "group" || section === "settled" || overIndex === activeIndex
-      ? own
-      : before?.kind === "group"
-        ? before.group
-        : before?.kind === "thread" &&
-            before.group !== undefined &&
-            (inGroup(after, before.group) || before.group === own)
-          ? before.group
-          : null;
   const loose = (item: SidebarListItem | undefined) =>
     item?.kind === "thread" && item.group === undefined;
   const below = moved
@@ -428,8 +569,8 @@ function resolveDropTargetOf(
         ? lead(index + step, step)
         : null;
     }
-    // A fork's key only orders its siblings, so its parent is the bound.
-    if (isFork(item) && !ownForks.has(item)) return lead(index + step, step);
+    // A nested thread's key only orders its siblings, so the thread at the top level is the bound.
+    if (parentOf(item) !== null) return lead(index + step, step);
     // In Active, a unit is bounded only by units of its own kind.
     if (section === "active" && loose(item) === (group !== null)) return lead(index + step, step);
     if (loose(item)) return item.key;
@@ -440,8 +581,19 @@ function resolveDropTargetOf(
     // A heading that lost its only member to this drag has no unit.
     return inGroup(member, item.group!) ? sidebarListItemId(member!) : lead(index + step, step);
   };
-  const joins = active.kind === "thread" && group !== null;
-  const beforeRoot = moved.slice(0, at).findLast((item) => !isFork(item));
+  const joined = active.kind === "thread" ? group : null;
+  const joins = joined !== null;
+  const inJoined = (item: SidebarListItem | undefined) => joins && inGroup(item, joined);
+  const isSibling = (item: SidebarListItem) =>
+    item === active ||
+    (item.kind === "thread" &&
+      item.section === section &&
+      !carries.has(item.key) &&
+      parentOf(item) === parent);
+  const beforeSibling = moved.slice(0, at).findLast(isSibling);
+  const afterSibling = moved
+    .slice(at + block.length)
+    .find((item) => inJoined(item) && isSibling(item));
   const next = items[active.kind === "thread" ? end : activeIndex + 1];
   const heir =
     active.kind === "thread" &&
@@ -452,36 +604,40 @@ function resolveDropTargetOf(
       ? sidebarListItemId(next!)
       : undefined;
   let top = at;
-  if (joins) while (inGroup(moved[top - 1], group)) top -= 1;
+  while (inJoined(moved[top - 1])) top -= 1;
   return {
     ...(heir === undefined ? {} : { heir }),
     ...(joins
       ? {
-          above: moved
-            .slice(top, at)
-            .filter((item) => !isFork(item))
-            .map(sidebarListItemId),
+          above: moved.slice(top, at).filter(isSibling).map(sidebarListItemId),
         }
       : {}),
-    ...(carry && ownForks.size > 0 ? { carriesForks: true as const } : {}),
-    ...(at === activeIndex && group === own ? { stays: true as const } : {}),
+    ...(carries.size > 0 ? { carries } : {}),
+    ...(savesParent ? { savesParent: true as const } : {}),
+    ...(at === activeIndex && group === own && !savesParent ? { stays: true as const } : {}),
+    parent,
+    level,
+    siblings: moved.filter(isSibling).map(sidebarListItemId),
     section,
     pinnedOrder,
     activeOrder,
     rows: section === "pinned" ? pinnedRows : section === "active" ? activeRows : [],
     group,
-    ...(listsGroup && section !== "settled"
+    ...(listsGroup && section !== "settled" && (parent === null || joins)
       ? {
           bounds: {
             before:
-              joins && beforeRoot?.kind === "thread"
-                ? beforeRoot.key
-                : lead(at - (joins ? 2 : 1), -1),
+              beforeSibling && inJoined(beforeSibling)
+                ? sidebarListItemId(beforeSibling)
+                : parent === null
+                  ? lead(at - (joins ? 2 : 1), -1)
+                  : null,
             after: joins
-              ? inGroup(after, group)
-                ? sidebarListItemId(after!)
+              ? afterSibling
+                ? sidebarListItemId(afterSibling)
                 : null
               : lead(at + block.length, 1),
+            ...(parent !== null && beforeSibling === undefined ? { under: parent } : {}),
           },
         }
       : {}),
@@ -501,10 +657,10 @@ export function resolveSidebarFolderDropTarget(input: {
   readonly overKey: string;
   /** The dragged thread's own group, which a folder drop leaves alone. */
   readonly group: string | null;
-  readonly forkKeys?: ReadonlySet<string>;
+  readonly parents?: SidebarNesting["parents"];
 }): SidebarDropTarget | null {
-  const { folderOrder, activeKey, forkKeys } = input;
-  const isFork = (key: string | undefined) => key !== undefined && forkKeys?.has(key) === true;
+  const { folderOrder, activeKey, parents } = input;
+  const isFork = (key: string | undefined) => key !== undefined && parents?.has(key) === true;
   const overIndex = folderOrder.indexOf(input.overKey);
   if (overIndex === -1 || isFork(activeKey) || !folderOrder.includes(activeKey)) return null;
   let overRoot = overIndex;
@@ -528,6 +684,9 @@ export function resolveSidebarFolderDropTarget(input: {
     pinnedOrder: input.pinnedOrder,
     activeOrder,
     rows: activeOrder,
+    parent: null,
+    level: 0,
+    siblings: activeOrder.filter((key) => !isFork(key)),
     group: input.group,
   };
 }
@@ -633,8 +792,10 @@ function orderKeysWithin(
   const taken = new Set(keysById.values());
   // Leave space above the first Active row for future returns.
   const topKey = section === "active" ? activeOrderKeyAt(Date.now()) : null;
-  let lower =
-    before === null && topKey !== null && (after === null || topKey < after) ? topKey : before;
+  // A group sits at its lowest key, so a nested member keeps above its display parent's key.
+  const under = bounds.under === undefined ? null : (keysById.get(bounds.under) ?? null);
+  const top = under !== null && (after === null || under < after) ? under : topKey;
+  let lower = before === null && top !== null && (after === null || top < after) ? top : before;
   const keys: string[] = [];
   while (keys.length < count) {
     let key = pinOrderKeyBetween(lower, after);
@@ -670,15 +831,23 @@ export function planSidebarThreadDrop(input: {
   readonly supportsSettlement?: boolean;
   readonly target: Pick<
     SidebarDropTarget,
-    "section" | "pinnedOrder" | "activeOrder" | "bounds" | "heir" | "above" | "stays"
-  >;
+    | "section"
+    | "pinnedOrder"
+    | "activeOrder"
+    | "bounds"
+    | "heir"
+    | "above"
+    | "stays"
+    | "savesParent"
+  > & {
+    /** The threads whose keys order the dropped one. Every thread of the section when left out. */
+    readonly siblings?: readonly string[];
+  };
   readonly pinnedOrder: readonly string[];
   readonly pinnedKeysById: ReadonlyMap<string, string | null | undefined>;
   readonly reorderableKeys: ReadonlySet<string>;
   readonly activeOrder: readonly string[];
   readonly activeKeysById: ReadonlyMap<string, string | null | undefined>;
-  /** Forks listed under a parent; their order keys only order siblings, so drops never key them. */
-  readonly forkKeys?: ReadonlySet<string>;
 }): SidebarThreadDropPlan {
   const {
     activeKey,
@@ -703,7 +872,7 @@ export function planSidebarThreadDrop(input: {
     rows: readonly string[],
     keysById: ReadonlyMap<string, string | null | undefined>,
   ) => {
-    const order = input.forkKeys ? rows.filter((key) => !input.forkKeys!.has(key)) : rows;
+    const order = target.siblings ?? rows;
     if (!writable.has(activeKey)) return null;
     if (target.bounds) {
       // A group sits at its first member. The next member takes that key, so the group stays put.
@@ -721,10 +890,10 @@ export function planSidebarThreadDrop(input: {
       if (heir && own != null && target.section === "pinned") {
         // Machines choose pin keys alone, so a row next to the group can hold the same key. Equal
         // keys order by thread identity, and the heir's differs. It takes a key on its own side.
-        const at = order.indexOf(heir.id);
+        const at = rows.indexOf(heir.id);
         const tied = (id: string) => id !== activeKey && id !== heir.id && keysById.get(id) === own;
-        const above = order.slice(0, at).some(tied);
-        const below = order.slice(at + 1).some(tied);
+        const above = rows.slice(0, at).some(tied);
+        const below = rows.slice(at + 1).some(tied);
         if (above || below) {
           let lower: string | null = null;
           let upper: string | null = null;
@@ -757,6 +926,7 @@ export function planSidebarThreadDrop(input: {
           ? null
           : orderKeysWithin(
               {
+                ...target.bounds,
                 before: above && from > 0 ? above[from - 1]! : before,
                 after: open ? null : after,
               },
@@ -808,6 +978,7 @@ export function planSidebarThreadDrop(input: {
       if (
         activeSection === "active" &&
         target.heir === undefined &&
+        !target.savesParent &&
         order.length === activeOrder.length &&
         order.every((key, index) => key === activeOrder[index])
       ) {
@@ -831,6 +1002,7 @@ export function planSidebarThreadDrop(input: {
       if (
         activeSection === "pinned" &&
         target.heir === undefined &&
+        !target.savesParent &&
         order.length === pinnedOrder.length &&
         order.every((key, index) => key === pinnedOrder[index])
       ) {
@@ -853,6 +1025,31 @@ export function planSidebarThreadDrop(input: {
       };
     }
   }
+}
+
+/**
+ * The key writes that put `order` back after the `written` threads saved new keys. A saved key
+ * cannot be cleared, so threads that had none, which Pinned lists last, take keys below the rest.
+ */
+export function planSidebarOrderRestore(input: {
+  readonly order: readonly string[];
+  /** The keys before the drop. */
+  readonly keysById: ReadonlyMap<string, string | null | undefined>;
+  readonly written: ReadonlySet<string>;
+}): ReadonlyArray<{ readonly id: string; readonly orderKey: string }> {
+  const { order, keysById, written } = input;
+  const lastKeyless = order.findLastIndex((id) => written.has(id) && keysById.get(id) == null);
+  let lowest: string | null = null;
+  for (const key of keysById.values()) {
+    if (key != null && (lowest === null || key > lowest)) lowest = key;
+  }
+  return order.flatMap((id, index) => {
+    const orderKey = keysById.get(id);
+    if (orderKey != null) return written.has(id) ? [{ id, orderKey }] : [];
+    if (index > lastKeyless) return [];
+    lowest = pinOrderKeyBetween(lowest, null);
+    return lowest === null ? [] : [{ id, orderKey: lowest }];
+  });
 }
 
 export function applySidebarThreadDrop<

@@ -6,6 +6,7 @@ import {
   sidebarMarkerId,
   type SidebarListItem,
   type SidebarListMarker,
+  type SidebarNesting,
   type SidebarSection,
 } from "./Sidebar.logic";
 
@@ -187,8 +188,8 @@ export function createSidebarSortingStrategy(input: {
   snoozedThreadCount?: number;
   cardHeight?: number;
   slimHeight?: number;
-  /** Rows listed under a parent; a dragged parent's forks preview under its slot. */
-  forkKeys?: ReadonlySet<string>;
+  /** Places a dragged thread at the level the drop gives it, with the threads it carries below. */
+  nesting?: SidebarNesting;
 }): SortingStrategy {
   if (input.enabled === false) return () => stationary;
   const { items } = input;
@@ -204,10 +205,10 @@ export function createSidebarSortingStrategy(input: {
       items,
       active.key,
       sidebarListItemId(over),
-      input.forkKeys,
+      input.nesting,
     );
     if (!target) return [];
-    // A heading drags its members with it, and a parent its forks.
+    // A heading drags its members with it, and a thread the threads nested below it.
     const block: Row[] = [active];
     if (active.kind === "group") {
       for (const item of items.slice(activeIndex + 1)) {
@@ -215,11 +216,8 @@ export function createSidebarSortingStrategy(input: {
         block.push(item);
       }
     }
-    if (active.kind === "thread" && target.carriesForks) {
-      for (const item of items.slice(activeIndex + 1)) {
-        if (item.kind !== "thread" || !input.forkKeys?.has(item.key)) break;
-        block.push(item);
-      }
+    for (const item of items) {
+      if (item.kind === "thread" && target.carries?.has(item.key)) block.push(item);
     }
     const groups: Record<SidebarSection, Row[]> = {
       pinned: [],

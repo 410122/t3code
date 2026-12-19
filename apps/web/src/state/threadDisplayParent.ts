@@ -18,7 +18,13 @@ import {
 import { planMoveToTopLevel } from "@t3tools/client-runtime/state/thread-order";
 import type { ActiveOrder } from "@t3tools/client-runtime/state/thread-sort";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  effectiveDisplayParentId,
+  type ScopedThreadRef,
+  type ThreadDisplayParent,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { msg, useMessages } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -35,6 +41,15 @@ import { environmentSummaries } from "./presentation";
 import { readEnvironmentScope } from "./session";
 import { threadEnvironment } from "./threads";
 import { useOrchestrationCommand } from "./use-orchestration-command";
+
+/** The choice that lists `thread` under `parentId`, or at the top level. Null where that is its default. */
+export function displayParentChoice(
+  thread: Pick<EnvironmentThreadShell, "lineage">,
+  parentId: ThreadId | null,
+): ThreadDisplayParent | null {
+  if (parentId === effectiveDisplayParentId({ lineage: thread.lineage })) return null;
+  return parentId === null ? { type: "top-level" } : { type: "thread", threadId: parentId };
+}
 
 /** The thread list section that shows a thread. */
 export interface ThreadSectionView {

@@ -9,7 +9,7 @@ import {
 } from "./threadStatus.ts";
 
 /** Visual indentation stops here; deeper forks still list under their own parent. */
-const THREAD_LIST_MAX_FORK_DEPTH = 3;
+export const THREAD_LIST_MAX_FORK_DEPTH = 3;
 
 export type NestableThread = Pick<
   EnvironmentThreadShell,
@@ -53,7 +53,8 @@ const NO_FORKS: readonly never[] = [];
 const threadKeyOf = (thread: NestableThread) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
-function displayParentKey(thread: NestableThread): string | null {
+/** The scoped key of the thread that `thread` asks to list under, listed or not. */
+export function displayParentKey(thread: NestableThread): string | null {
   const parentId = effectiveDisplayParentId(thread);
   return parentId === null ? null : scopedThreadKey(scopeThreadRef(thread.environmentId, parentId));
 }
@@ -249,16 +250,27 @@ function canReturnToForkOrigin<T extends NestableThread>(input: {
   if (originKey === null || originKey === displayParentKey(thread)) return false;
   if (!input.listed.some((candidate) => threadKeyOf(candidate) === originKey)) return false;
   const byKey = new Map(input.threads.map((candidate) => [threadKeyOf(candidate), candidate]));
-  const key = threadKeyOf(thread);
+  return !nestsBelow(byKey, originKey, threadKeyOf(thread));
+}
+
+/**
+ * Whether `key` is `ancestorKey` or has it above it, so saving the first as the display parent of
+ * the second would form a cycle. Sections do not matter here.
+ */
+export function nestsBelow(
+  threadsByKey: ReadonlyMap<string, NestableThread>,
+  key: string,
+  ancestorKey: string,
+): boolean {
   const seen = new Set<string>();
-  let ancestorKey: string | null = originKey;
-  while (ancestorKey !== null && !seen.has(ancestorKey)) {
-    if (ancestorKey === key) return false;
-    seen.add(ancestorKey);
-    const ancestor = byKey.get(ancestorKey);
-    ancestorKey = ancestor === undefined ? null : displayParentKey(ancestor);
+  let current: string | null = key;
+  while (current !== null && !seen.has(current)) {
+    if (current === ancestorKey) return true;
+    seen.add(current);
+    const thread = threadsByKey.get(current);
+    current = thread === undefined ? null : displayParentKey(thread);
   }
-  return true;
+  return false;
 }
 
 /** How many of `rows` the first `groupLimit` groups span, so a page never splits a group. */

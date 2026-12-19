@@ -2017,7 +2017,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         className={cn(
           "list-none",
           !outline && skipOffscreenClassName,
-          !outline && FORK_INDENT_CLASS_NAMES[props.forkDepth ?? 0],
+          (!outline || props.dragInGroup === false) &&
+            FORK_INDENT_CLASS_NAMES[props.forkDepth ?? 0],
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
