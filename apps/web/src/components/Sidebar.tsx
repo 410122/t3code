@@ -2399,9 +2399,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return null;
     }
+    // The dragged row follows the pointer, so it covers the folder it is over.
     const row = document
-      .elementFromPoint(point.x, point.y)
-      ?.closest<HTMLElement>("[data-project-folder]");
+      .elementsFromPoint(point.x, point.y)
+      .map((element) => element.closest<HTMLElement>("[data-project-folder]"))
+      .find((folder) => folder !== null);
     const group = row
       ? projectGroupsRef.current.find((group) => group.projectKey === row.dataset.projectFolder)
       : undefined;
